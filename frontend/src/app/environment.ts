@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { api, message, type Capabilities, type Scenario } from "../model";
 import type { Level, Progress } from "../learning/content";
 
+type Chapter = { id: string; title: string; levels: string[] };
 export function useEnvironment() {
   const [caps, setCaps] = useState<Capabilities>();
   const [checking, setChecking] = useState(true);
@@ -9,6 +10,7 @@ export function useEnvironment() {
   const [backend, setBackend] = useState(false);
   const [revision, setRevision] = useState(0);
   const [course, setCourse] = useState<{
+    chapters: Chapter[];
     levels: Level[];
     presets: Record<string, Scenario>;
   }>();
@@ -25,7 +27,7 @@ export function useEnvironment() {
       setBackend(true);
       if (!course) {
         const [campaign, presets] = await Promise.all([
-          api<{ levels: Level[] }>("campaigns"),
+          api<{ levels: Level[]; chapters: Chapter[] }>("campaigns"),
           api<Record<string, Scenario>>("scenarios"),
         ]);
         try {
@@ -34,7 +36,11 @@ export function useEnvironment() {
         } catch (e) {
           setProgressError(message(e));
         }
-        setCourse({ levels: campaign.levels, presets });
+        setCourse({
+          levels: campaign.levels,
+          chapters: campaign.chapters,
+          presets,
+        });
       }
       setCaps(await api("capabilities"));
       setRevision((x) => x + 1);
@@ -68,9 +74,13 @@ export function useEnvironment() {
   }
   const levels = course?.levels ?? [];
   const count = levels.filter((l) => progress[l.id]).length;
-  const next = levels.find(
+  const unlocked = levels.filter(
     (l) => !progress[l.id] && l.prerequisites.every((k) => progress[k]),
   );
+  const next =
+    (caps?.dockerError
+      ? unlocked.find((l) => !l.conditions.labRecovered)
+      : undefined) ?? unlocked[0];
   return {
     course,
     levels,

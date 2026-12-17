@@ -9,6 +9,7 @@ export type Level = {
   hint: string;
   explanation: string;
   lab?: string;
+  conditions: { labRecovered?: boolean };
 };
 export type Progress = Record<string, boolean>;
 type Lesson = {
@@ -22,6 +23,84 @@ type Lesson = {
   hint: string;
 };
 export const lessons: Record<string, Lesson> = {
+  "incident-failure": {
+    topic: "Physical outages",
+    title: "Who knows that B is down?",
+    body: "A physical crash stops service and loses the waiting queue. Without probes the router still offers B its turn. An assignment to that server fails immediately. A full queue on a working server would instead reject the request.",
+    key: "Only an observation changes eligibility. This simulation makes one routing decision per request and never retries.",
+    question: "B fails at 70 ms. Which requests can still reach its route?",
+    answers: [
+      "B keeps its turns at 120 and 200 ms",
+      "Only A receives traffic until 210 ms",
+    ],
+    reflection:
+      "Check assignment events during the outage against the actual state of B.",
+    hint: "Compare physical changes with routing decisions in Event trace.",
+  },
+  "incident-detection": {
+    topic: "Probe timing",
+    title: "How long does detection take?",
+    body: "A periodic probe samples the physical server directly. Each failure adds to a consecutive streak. A passing probe clears that streak. Reaching the failure threshold excludes the worker from future routing.",
+    key: "Probes here are idealized and instantaneous. A short outage can begin and end between probes.",
+    question:
+      "With 20 ms probes and two failures required, when would a crash at 70 ms be detected?",
+    answers: ["At 80 ms", "At 100 ms"],
+    reflection:
+      "Count the probe instants after 70 ms. Then try changing the threshold.",
+    hint: "Look for the Excluded and Re-admitted markers.",
+  },
+  "incident-routing": {
+    topic: "Outstanding work",
+    title: "Which worker is free?",
+    body: "A finishes in 10 ms. B takes 100 ms. Neither has waiting slots. Least outstanding requests counts each active request plus every waiter. The lowest count wins, with ties broken by server order.",
+    key: "Outstanding work counts requests. It cannot predict service duration, and an empty failed server may still look appealing before detection.",
+    question: "Two requests arrive together at zero. Who is idle at 20 ms?",
+    answers: ["A only", "Both workers"],
+    reflection:
+      "Compare the service intervals on A and B before choosing the next target.",
+    hint: "Select the policy that counts unfinished requests.",
+  },
+  "incident-surge": {
+    topic: "Buffering a burst",
+    title: "Can deeper queues speed up a worker?",
+    body: "Eight requests arrive together. Two workers can start one each. Without space to wait, the remaining assignments are rejected. A waiting slot saves an arrival but extends its latency.",
+    key: "Each worker still finishes only one request per 20 ms. Look at the successful count alongside P95.",
+    question: "How many waiting slots in total does the burst need?",
+    answers: [
+      "Six, when assignments are balanced",
+      "Eight, because active work occupies a slot",
+    ],
+    reflection:
+      "Subtract the requests that can start immediately. Inspect both queue peaks.",
+    hint: "Split the waiting requests evenly between A and B.",
+  },
+  "incident-recovery": {
+    topic: "Re-admission",
+    title: "When is a recovered server useful again?",
+    body: "A server can be up while still excluded. Here the router needs five consecutive successes after B recovers at 210 ms. A new failure resets the streak.",
+    key: "Physical recovery and observed eligibility are separate events. Check when the router next assigns work to B.",
+    question:
+      "B returns at 210 ms. With 20 ms probes and two successes required, when can B receive traffic?",
+    answers: ["At 210 ms", "At 240 ms"],
+    reflection:
+      "Find the first two probe instants after 210 ms. At a tie, probes precede arrivals.",
+    hint: "Use the recovery threshold to reduce the wait after B returns.",
+  },
+  "incident-finale": {
+    topic: "Incident investigation",
+    title: "Can a green response hide a failure?",
+    body: "First protect a burst against B’s outage in the simulator. Then reproduce a failure in the balance lab. Nginx uses passive upstream failure handling and can retry a failed connection. A final HTTP 200 from A may hide that failure.",
+    key: "Simulated probes use virtual time. Real HTTP samples show what reached the client. They do not reveal how many upstream attempts occurred.",
+    question: "Does a lower P95 prove a repair worked?",
+    answers: [
+      "Yes, lower always means healthier",
+      "No, failed requests can disappear from latency statistics",
+    ],
+    reflection:
+      "Check total completions, losses, rejections and B’s recovery before comparing latency.",
+    hint: "Protect the three arrivals at 80 ms, then collect all three measured phases in CloudLab.",
+  },
+
   first: {
     topic: "Requests and responses",
     title: "What happens when you visit a website?",

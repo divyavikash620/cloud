@@ -97,7 +97,7 @@ function Workspace({ env, prefs, route, lab }: Props) {
     if (work.load(r.scenario, "Saved run", r)) go("playground");
   }
   function sample() {
-    if (work.load(presets.unequal, "unequal", undefined, true))
+    if (work.load(presets.incident, "incident", undefined, true))
       go("playground");
   }
   const page = route.page;

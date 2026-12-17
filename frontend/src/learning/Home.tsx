@@ -20,7 +20,10 @@ export function Home({
   sample: () => void;
 }) {
   const learning = resume ?? env.next;
-  const path = resume ? "#/mission/" + resume.id : "#/academy";
+  const path =
+    learning && (resume || env.count)
+      ? "#/mission/" + learning.id
+      : "#/academy";
   return (
     <div className="welcome">
       <section className="hero">
@@ -34,8 +37,8 @@ export function Home({
             <br /> <em>the cloud.</em>
           </h1>
           <p>
-            Learn how requests travel through a system. Route traffic, explore
-            queues, and run real servers on your machine.
+            Learn request routing in Cloud Fundamentals. Investigate outages and
+            recovery in Infrastructure Reliability.
           </p>
           <div className="row wrap">
             <a className="primary btn" href={path}>
@@ -64,7 +67,7 @@ export function Home({
             {learning
               ? (resume ? "Resume · " : env.count ? "Next · " : "Start with ") +
                 learning.title
-              : "Review Cloud Fundamentals"}
+              : "Review both chapters"}
           </p>
           <small>
             {env.count} of {env.levels.length} completed
@@ -76,9 +79,9 @@ export function Home({
           </span>
           <ArrowUpRight />
           <h2>Interactive simulation</h2>
-          <p>See how two unequal servers handle the same traffic.</p>
+          <p>Crash a server and trace how the router discovers the outage.</p>
           <small>
-            <Play /> Explore sample
+            <Play /> Explore failure scenarios
           </small>
         </button>
         <a href="#/cloudlab">

@@ -81,11 +81,12 @@ export function Topology({
     observer.observe(viewport.current!);
     return () => observer.disconnect();
   }, []);
-  const dense = nodes.length >= 4;
+  const dense =
+    nodes.length >= 4 || (s.version === 2 && size.height < nodes.length * 136);
   const minWidth = narrow ? 322 : 615;
   const minHeight = Math.max(
     narrow ? 228 : 158,
-    nodes.length * (s.version === 2 ? (dense ? 104 : 136) : dense ? 77 : 108),
+    nodes.length * (s.version === 2 ? (dense ? 94 : 136) : dense ? 77 : 108),
   );
   function fit(reset = false) {
     const el = viewport.current!;

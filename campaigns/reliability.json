@@ -1,0 +1,406 @@
+{
+  "version": 1,
+  "title": "Infrastructure Reliability",
+  "levels": [
+    {
+      "id": "incident-failure",
+      "title": "When Servers Fail",
+      "objective": "Run the fixed outage. Find both failed requests and the two physical changes on B.",
+      "prerequisites": [
+        "alpha"
+      ],
+      "initial": {
+        "version": 2,
+        "policy": "roundRobin",
+        "servers": [
+          {
+            "id": "A",
+            "serviceMs": 20,
+            "capacity": 2,
+            "weight": 1
+          },
+          {
+            "id": "B",
+            "serviceMs": 20,
+            "capacity": 2,
+            "weight": 1
+          }
+        ],
+        "arrivals": [
+          0,
+          40,
+          80,
+          120,
+          160,
+          200,
+          240,
+          280
+        ],
+        "observationEndMs": 320,
+        "faults": [
+          {
+            "timeMs": 70,
+            "serverId": "B",
+            "action": "down"
+          },
+          {
+            "timeMs": 210,
+            "serverId": "B",
+            "action": "up"
+          }
+        ],
+        "healthChecks": {
+          "enabled": false,
+          "intervalMs": 20,
+          "failureThreshold": 1,
+          "recoveryThreshold": 1
+        }
+      },
+      "allowed": [],
+      "conditions": {
+        "completed": 6,
+        "rejected": 0,
+        "failed": 2,
+        "unavailable": 2,
+        "cycle": true
+      },
+      "hint": "Open Requests and select each unavailable target.",
+      "explanation": "B was down from 70 to 210 ms. With no probes the router still sent requests 4 and 6 to B. Both failed immediately.",
+      "lab": null
+    },
+    {
+      "id": "incident-detection",
+      "title": "Detect the Unexpected",
+      "objective": "Complete all eight requests and confirm both exclusion and re-admission of B.",
+      "prerequisites": [
+        "incident-failure"
+      ],
+      "initial": {
+        "version": 2,
+        "policy": "roundRobin",
+        "servers": [
+          {
+            "id": "A",
+            "serviceMs": 20,
+            "capacity": 2,
+            "weight": 1
+          },
+          {
+            "id": "B",
+            "serviceMs": 20,
+            "capacity": 2,
+            "weight": 1
+          }
+        ],
+        "arrivals": [
+          0,
+          40,
+          80,
+          120,
+          160,
+          200,
+          240,
+          280
+        ],
+        "observationEndMs": 320,
+        "faults": [
+          {
+            "timeMs": 70,
+            "serverId": "B",
+            "action": "down"
+          },
+          {
+            "timeMs": 210,
+            "serverId": "B",
+            "action": "up"
+          }
+        ],
+        "healthChecks": {
+          "enabled": false,
+          "intervalMs": 20,
+          "failureThreshold": 1,
+          "recoveryThreshold": 1
+        }
+      },
+      "allowed": [
+        "enabled",
+        "intervalMs",
+        "failureThreshold",
+        "recoveryThreshold"
+      ],
+      "conditions": {
+        "completed": 8,
+        "rejected": 0,
+        "failed": 0,
+        "observedCycle": true
+      },
+      "hint": "Try probes every 20 ms and one result for each threshold.",
+      "explanation": "A probe after the crash must exclude B before a request reaches it. Once B is back, successful probes restore eligibility.",
+      "lab": null
+    },
+    {
+      "id": "incident-routing",
+      "title": "Choose the Right Route",
+      "objective": "Use least outstanding requests to finish all eight. B must complete at least one.",
+      "prerequisites": [
+        "incident-detection"
+      ],
+      "initial": {
+        "version": 2,
+        "policy": "roundRobin",
+        "servers": [
+          {
+            "id": "A",
+            "serviceMs": 10,
+            "capacity": 0,
+            "weight": 1
+          },
+          {
+            "id": "B",
+            "serviceMs": 100,
+            "capacity": 0,
+            "weight": 1
+          }
+        ],
+        "arrivals": [
+          0,
+          0,
+          20,
+          40,
+          60,
+          80,
+          100,
+          120
+        ],
+        "observationEndMs": 250,
+        "faults": [],
+        "healthChecks": {
+          "enabled": false,
+          "intervalMs": 20,
+          "failureThreshold": 1,
+          "recoveryThreshold": 1
+        }
+      },
+      "allowed": [
+        "policy"
+      ],
+      "conditions": {
+        "policy": "leastOutstanding",
+        "completed": 8,
+        "rejected": 0,
+        "failed": 0,
+        "servedB": true
+      },
+      "hint": "Count active and waiting requests before each assignment.",
+      "explanation": "B takes the second simultaneous request. Later arrivals find A idle. On a tie the first worker wins, even if a different worker would be faster.",
+      "lab": null
+    },
+    {
+      "id": "incident-surge",
+      "title": "Survive the Traffic Surge",
+      "objective": "Finish the burst of eight with a nonempty queue and P95 at most 80 ms.",
+      "prerequisites": [
+        "incident-routing"
+      ],
+      "initial": {
+        "version": 2,
+        "policy": "roundRobin",
+        "servers": [
+          {
+            "id": "A",
+            "serviceMs": 20,
+            "capacity": 0,
+            "weight": 1
+          },
+          {
+            "id": "B",
+            "serviceMs": 20,
+            "capacity": 0,
+            "weight": 1
+          }
+        ],
+        "arrivals": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "observationEndMs": 80,
+        "faults": [],
+        "healthChecks": {
+          "enabled": false,
+          "intervalMs": 20,
+          "failureThreshold": 1,
+          "recoveryThreshold": 1
+        }
+      },
+      "allowed": [
+        "policy",
+        "capacity"
+      ],
+      "conditions": {
+        "completed": 8,
+        "rejected": 0,
+        "failed": 0,
+        "minQueue": 1,
+        "maxP95": 80
+      },
+      "hint": "Use round robin with three waiting slots on each server.",
+      "explanation": "Two workers start immediately. Six requests need waiting slots. Four waves of 20 ms each drain the burst in 80 ms.",
+      "lab": null
+    },
+    {
+      "id": "incident-recovery",
+      "title": "Recover Gracefully",
+      "objective": "Complete all eight. Re-admit B by 240 ms and complete a new request there.",
+      "prerequisites": [
+        "incident-surge"
+      ],
+      "initial": {
+        "version": 2,
+        "policy": "roundRobin",
+        "servers": [
+          {
+            "id": "A",
+            "serviceMs": 20,
+            "capacity": 2,
+            "weight": 1
+          },
+          {
+            "id": "B",
+            "serviceMs": 20,
+            "capacity": 2,
+            "weight": 1
+          }
+        ],
+        "arrivals": [
+          0,
+          40,
+          80,
+          120,
+          160,
+          200,
+          240,
+          280
+        ],
+        "observationEndMs": 320,
+        "faults": [
+          {
+            "timeMs": 70,
+            "serverId": "B",
+            "action": "down"
+          },
+          {
+            "timeMs": 210,
+            "serverId": "B",
+            "action": "up"
+          }
+        ],
+        "healthChecks": {
+          "enabled": true,
+          "intervalMs": 20,
+          "failureThreshold": 1,
+          "recoveryThreshold": 5
+        }
+      },
+      "allowed": [
+        "intervalMs",
+        "recoveryThreshold"
+      ],
+      "conditions": {
+        "completed": 8,
+        "rejected": 0,
+        "failed": 0,
+        "observedCycle": true,
+        "recoveredBy": 240,
+        "servedAfter": true
+      },
+      "hint": "Try two successful probes, 20 ms apart.",
+      "explanation": "The server comes up at 210 ms. It must pass enough consecutive probes before the router can send it work again.",
+      "lab": null
+    },
+    {
+      "id": "incident-finale",
+      "title": "The Production Incident",
+      "objective": "Complete 12 with P95 ≤ 60 ms. Exclude B, restore it and serve again. Verify real failover in CloudLab.",
+      "prerequisites": [
+        "incident-recovery"
+      ],
+      "initial": {
+        "version": 2,
+        "policy": "roundRobin",
+        "servers": [
+          {
+            "id": "A",
+            "serviceMs": 20,
+            "capacity": 1,
+            "weight": 1
+          },
+          {
+            "id": "B",
+            "serviceMs": 20,
+            "capacity": 1,
+            "weight": 1
+          }
+        ],
+        "arrivals": [
+          0,
+          0,
+          40,
+          80,
+          80,
+          80,
+          120,
+          160,
+          200,
+          240,
+          240,
+          280
+        ],
+        "observationEndMs": 320,
+        "faults": [
+          {
+            "timeMs": 70,
+            "serverId": "B",
+            "action": "down"
+          },
+          {
+            "timeMs": 210,
+            "serverId": "B",
+            "action": "up"
+          }
+        ],
+        "healthChecks": {
+          "enabled": false,
+          "intervalMs": 20,
+          "failureThreshold": 1,
+          "recoveryThreshold": 1
+        }
+      },
+      "allowed": [
+        "policy",
+        "capacity",
+        "enabled",
+        "intervalMs",
+        "failureThreshold",
+        "recoveryThreshold"
+      ],
+      "conditions": {
+        "completed": 12,
+        "rejected": 0,
+        "failed": 0,
+        "maxP95": 60,
+        "observedCycle": true,
+        "servedAfter": true,
+        "labRecovered": true
+      },
+      "hint": "Try round robin, two waiting slots each and 20 ms probes with both thresholds at one. Use the balance lab for HTTP evidence.",
+      "explanation": "The burst at 80 ms reaches one worker during exclusion. Capacity buys time while probes protect later arrivals. The real gateway can mask an upstream failure by retrying. Its HTTP observations use a separate clock.",
+      "lab": "balance"
+    }
+  ]
+}

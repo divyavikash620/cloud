@@ -21,6 +21,7 @@ import { Lab } from "../lab/Lab";
 import type { LabState } from "../lab/useLab";
 import { display, Notice } from "../shared/ui";
 import { message } from "../model";
+import { IncidentPanel } from "../simulation/IncidentTimeline";
 
 type Props = {
   env: Environment;
@@ -45,6 +46,7 @@ export function Mission({
   saved,
   setSaved,
 }: Props) {
+  const [showLab, changeView] = useState(false);
   const [stage, move] = useState(0);
   const [answer, pick] = useState<number>();
   const [help, hint] = useState(0);
@@ -60,14 +62,17 @@ export function Mission({
     report("");
   }, [work.draft, work.run, lab.s?.id]);
   const index = env.levels.indexOf(level);
-  const next = env.levels.find(
-    (l) =>
-      l.prerequisites.includes(level.id) &&
-      l.prerequisites.every((k) => env.progress[k]),
-  );
+  const next = env.next?.prerequisites.includes(level.id)
+    ? env.next
+    : env.levels.find(
+        (l) =>
+          l.prerequisites.includes(level.id) &&
+          l.prerequisites.every((k) => env.progress[k]),
+      );
   const lesson = lessons[level.id];
   const sim = !!level.initial;
   const challenge = stage === 3;
+  const both = sim && !!level.conditions.labRecovered;
   const practical =
     lab.ready &&
     lab.s?.lab === level.lab &&
@@ -76,6 +81,7 @@ export function Mission({
     !lab.unavailable;
   function advance(i: number) {
     move(i);
+    changeView(false);
     report("");
     window.scrollTo(0, 0);
   }
@@ -86,7 +92,11 @@ export function Mission({
       const result = work.run?.result.metrics;
       await env.validate(
         level,
-        sim ? { run: work.run?.id } : { session: lab.s?.id },
+        both
+          ? { run: work.run?.id, session: lab.s?.id }
+          : sim
+            ? { run: work.run?.id }
+            : { session: lab.s?.id },
       );
       const prior = work.previous?.result.metrics;
       record(
@@ -97,7 +107,11 @@ export function Mission({
               result.arrived +
               " completed · " +
               result.rejected +
-              " rejected · Peak queue " +
+              " rejected" +
+              (result.failed !== undefined
+                ? " · " + result.failed + " failed"
+                : "") +
+              " · Peak queue " +
               result.maxQueue +
               " · P95 " +
               display(result.p95Ms, " ms") +
@@ -108,7 +122,11 @@ export function Mission({
                   prior.arrived +
                   " completed · " +
                   prior.rejected +
-                  " rejected · P95 " +
+                  " rejected" +
+                  (prior.failed !== undefined
+                    ? " · " + prior.failed + " failed"
+                    : "") +
+                  " · P95 " +
                   display(prior.p95Ms, " ms")
                 : "")
           : "Verified A and B, a response from A during failure, and B after recovery.",
@@ -125,7 +143,7 @@ export function Mission({
   const handsOn = stage === 2 || challenge;
   const canRun = answer !== undefined;
   const canValidate = sim
-    ? !!work.run?.id && !work.dirty && !work.busy
+    ? !!work.run?.id && !work.dirty && !work.busy && (!both || practical)
     : practical;
   const tryAgain = () => {
     if (sim) work.load(level.initial!, level.title);
@@ -138,7 +156,8 @@ export function Mission({
     <div className={handsOn ? "mission working" : "mission page"}>
       <div className="mission-head row wrap">
         <h1>
-          Mission 0{index + 1} <span>·</span> {level.title}
+          Mission {String(index + 1).padStart(2, "0")} <span>·</span>{" "}
+          {level.title}
         </h1>
         <button
           className="icon push"
@@ -220,10 +239,20 @@ export function Mission({
                 <h2>{level.title}</h2>
                 <p>{level.explanation}</p>
                 <div className="takeaway">{outcome}</div>
+                {work.run?.scenario.version === 2 && (
+                  <IncidentPanel events={work.run.result.events} />
+                )}
+                {both && (
+                  <p>
+                    CloudLab confirmed A and B in the baseline, A while B was
+                    stopped and B after restart. Into Reality can use this same
+                    verified session before removal.
+                  </p>
+                )}
                 <h3>Your prediction</h3>
                 <p>{lesson.answers[answer!]}</p>
                 <p>{lesson.key}</p>
-                {!sim && (
+                {(!sim || both) && (
                   <a className="btn" href="#/cloudlab">
                     Return to CloudLab to remove the project <ArrowRight />
                   </a>
@@ -281,8 +310,10 @@ export function Mission({
                   : "Awaiting prediction"}
             </strong>
             <small>
-              Only a validated {sim ? "simulation run" : "recovery sequence"}{" "}
-              earns completion.
+              {both
+                ? "Both a saved simulation and measured Docker recovery are required."
+                : "Completion requires a validated " +
+                  (sim ? "simulation run." : "recovery sequence.")}
             </small>
           </aside>
         </div>
@@ -315,6 +346,20 @@ export function Mission({
               </button>
             )}
           </section>
+          {both && challenge && (
+            <div className="row wrap">
+              <button aria-pressed={!showLab} onClick={() => changeView(false)}>
+                Simulation ·{" "}
+                {work.run?.id && !work.dirty ? "saved" : "run needed"}
+              </button>
+              <button aria-pressed={showLab} onClick={() => changeView(true)}>
+                CloudLab · {practical ? "verified" : "evidence needed"}
+              </button>
+              <small>
+                Into Reality shares this session. Keep it open until validation.
+              </small>
+            </div>
+          )}
           {challenge && help > 0 && (
             <div className="notice">
               {help === 1 ? lesson.hint : level.hint}
@@ -322,7 +367,7 @@ export function Mission({
           )}
           {failure && <Notice>{failure}</Notice>}
           <div inert={checking} className="exercise">
-            {sim ? (
+            {sim && !showLab ? (
               <Playground {...{ env, prefs, work, level }} />
             ) : (
               <Lab {...{ env, lab }} mission />

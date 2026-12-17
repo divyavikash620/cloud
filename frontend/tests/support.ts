@@ -29,7 +29,14 @@ export async function navigate(page: Page, name: string) {
 }
 export async function challenge(page: Page, index: number) {
   await navigate(page, "Academy");
-  await page.locator(".path button").nth(index).click();
+  await page
+    .locator(".chapter")
+    .nth(index < 6 ? 0 : 1)
+    .click();
+  await page
+    .locator(".path button")
+    .nth(index % 6)
+    .click();
   await page
     .getByRole("button", { name: /^(Start|Replay|Continue) mission$/ })
     .click();

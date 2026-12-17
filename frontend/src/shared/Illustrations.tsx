@@ -286,6 +286,75 @@ export const CloudScene = memo(function CloudScene() {
 });
 
 export const MissionArt = memo(function MissionArt({ id }: { id: string }) {
+  if (id.startsWith("incident-")) {
+    const points: Record<string, string[][]> = {
+      failure: [
+        ["B up", "Eligible"],
+        ["B down", "Eligible"],
+        ["Assignment", "Failed"],
+      ],
+      detection: [
+        ["Crash", "B down"],
+        ["Probe", "Failure"],
+        ["Routing", "Exclude B"],
+      ],
+      routing: [
+        ["A · 10 ms", "Idle"],
+        ["B · 100 ms", "Busy"],
+      ],
+      surge: [
+        ["8 arrivals", "At 0 ms"],
+        ["2 active", "6 waiting"],
+        ["4 waves", "20 ms each"],
+      ],
+      recovery: [
+        ["B up", "Excluded"],
+        ["Probes", "Pass streak"],
+        ["Routing", "Re-admit B"],
+      ],
+      finale: [
+        ["Baseline", "A and B"],
+        ["B stopped", "A only"],
+        ["Restart", "Verify B"],
+      ],
+    };
+    const labels = points[id.slice(9)];
+    return (
+      <div
+        className={"diagram incident-art " + id}
+        role="img"
+        aria-label={labels.map((row) => row.join(", ")).join(". Then ")}
+      >
+        {labels.map(([title, status]) => (
+          <span className="diagram-point" key={title}>
+            <Hardware
+              kind={
+                title === "8 arrivals"
+                  ? "source"
+                  : title === "Probe" ||
+                      title === "Routing" ||
+                      title === "Probes"
+                    ? "router"
+                    : "server"
+              }
+            />
+            {title}
+            <small
+              className={
+                status === "Failed" ||
+                title === "B down" ||
+                title === "B stopped"
+                  ? "danger"
+                  : "muted"
+              }
+            >
+              {status}
+            </small>
+          </span>
+        ))}
+      </div>
+    );
+  }
   const two = !["first", "overload"].includes(id);
   return (
     <div

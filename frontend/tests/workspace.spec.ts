@@ -83,6 +83,67 @@ test("first five levels persist", async ({ page }) => {
     }
   }
 });
+test("reliability missions unlock from Alpha without Docker and need saved evidence", async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  await page.goto("/#/academy");
+  await expect(page.locator(".chapter")).toHaveCount(2);
+  await page.locator(".chapter").last().click();
+  await expect(page.locator(".path li.locked")).toHaveCount(5);
+  await expect(page.locator(".systems").first()).not.toContainText("Checking");
+  await shot(page, "academy-reliability");
+  for (let index = 6; index < 11; index++) {
+    await challenge(page, index);
+    const probes = page.getByLabel("Periodic probes");
+    const run = page.getByText("Run simulation");
+    const validate = page.getByText("Validate run");
+    await expect(page.getByLabel("Observation end (ms)")).toBeDisabled();
+    await expect(validate).toBeDisabled();
+    if (index === 6) {
+      await expect(probes).toBeDisabled();
+      await page.getByRole("button", { name: /1Learn|1 Learn/ }).click();
+      await shot(page, "mission-incident-learn");
+      await page
+        .getByRole("button", { name: /4Challenge|4 Challenge/ })
+        .click();
+    } else {
+      await run.click();
+      await validate.click();
+      await expect(page.getByRole("alert")).toBeVisible();
+    }
+    if (index === 7) await probes.check();
+    if (index === 8)
+      await page.getByLabel("Routing policy").selectOption("leastOutstanding");
+    if (index === 9) {
+      await page.getByLabel("Queue capacity", { exact: true }).fill("3");
+      await page
+        .getByRole("group", { name: "Server settings" })
+        .getByText("B")
+        .click();
+      await page.getByLabel("Queue capacity", { exact: true }).fill("3");
+    }
+    if (index === 10) {
+      await expect(page.getByLabel("Fail after")).toBeDisabled();
+      await page.getByLabel("Recover after").fill("2");
+    }
+    await run.click();
+    await expect(validate).toBeEnabled();
+    if (index === 7) {
+      await page.locator(".changes button").nth(1).click();
+      await shot(page, "mission-incident-challenge");
+    }
+    await validate.click();
+    await expect(page.locator(".passed")).toBeVisible();
+  }
+  await navigate(page, "Academy");
+  await page.reload();
+  await page.locator(".chapter").last().click();
+  await expect(page.locator(".chapter").last()).toContainText("5 / 6");
+  await challenge(page, 11);
+  await expect(page.getByText("Validate run")).toBeDisabled();
+  await expect(page.getByText("CloudLab · evidence needed")).toBeVisible();
+});
 test("Docker unavailable leaves native simulation operational", async ({
   page,
 }) => {
@@ -140,6 +201,24 @@ test("practical checkpoint and cleanup", async ({ page }) => {
     await button("Send requests").click();
     await button("Validate recovery").click();
     await expect(page.locator(".passed")).toContainText("Mission complete");
+    await navigate(page, "CloudLab");
+    await shot(page, "lab-recovery");
+    await challenge(page, 11);
+    await page.getByLabel("Periodic probes").check();
+    for (const name of ["A", "B"]) {
+      await page
+        .getByRole("group", { name: "Server settings" })
+        .getByText(name)
+        .click();
+      await page.getByLabel("Queue capacity", { exact: true }).fill("2");
+    }
+    await button("Run simulation").click();
+    await button("Validate run").click();
+    await expect(page.locator(".passed")).toContainText("Mission complete");
+    await expect(page.getByText(/Validated run/)).toContainText(
+      "12 of 12 completed",
+    );
+    await shot(page, "capstone");
   } finally {
     await navigate(page, "CloudLab");
     await expect(page.locator(".lab-map code")).toHaveText("cf-" + id);

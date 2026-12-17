@@ -168,8 +168,20 @@
 .modes small svg {
   width: 14px;
 }
+.chapters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+button.chapter.panel[aria-pressed="false"] {
+  background: var(--surface);
+}
+button.chapter.panel[aria-pressed="true"] {
+  border-color: var(--accent);
+}
 .chapter.panel {
-  padding: 20px 26px;
+  text-align: left;
+  padding: 16px;
   gap: 24px;
   background: linear-gradient(112deg, var(--selected), var(--surface));
   margin-bottom: 22px;
@@ -177,7 +189,10 @@
 .chapter-copy {
   flex: 1;
 }
-.chapter h2 {
+.chapter-title {
+  font-size: 18px;
+  display: block;
+  font-weight: 700;
   margin: 4px 0 10px;
 }
 .chapter strong {
@@ -488,7 +503,15 @@ progress::-webkit-progress-value {
     gap: 10px;
     padding: 16px;
   }
-  .chapter h2 {
+  .chapters {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .chapter.panel {
+    margin: 0;
+  }
+  .chapter-title {
     font-size: 16px;
   }
   .path button {
@@ -733,4 +756,58 @@ progress::-webkit-progress-value {
   border: 1px dashed var(--queued);
   border-radius: 5px;
   padding: 3px 8px;
+}
+
+.diagram.incident-art {
+  gap: 12px;
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 135px;
+  padding: 18px 6px;
+}
+.incident-art .diagram-point {
+  position: relative;
+  width: 26%;
+  max-width: 120px;
+  color: var(--text);
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  font-size: 12px;
+  text-align: center;
+  font-weight: 600;
+}
+.incident-art .diagram-point .hardware {
+  max-width: 100%;
+  width: 72px;
+}
+.incident-art .diagram-point small {
+  font-size: 11px;
+}
+@media (max-width: 1100px) {
+  .chapter .peak {
+    display: none;
+  }
+  .chapter-title {
+    font-size: 16px;
+  }
+}
+@media (max-width: 520px) {
+  .diagram.incident-art {
+    gap: 6px;
+  }
+  .incident-art .diagram-point {
+    font-size: 11px;
+  }
+  .incident-art .diagram-point .hardware {
+    width: 38px;
+  }
+}
+.incident-art:not(.incident-routing) .diagram-point:not(:first-child):before {
+  content: "→";
+  position: absolute;
+  top: 22%;
+  left: -13px;
+  color: var(--accent);
+  font-size: 18px;
 }
