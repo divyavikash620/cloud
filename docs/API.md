@@ -1,0 +1,25 @@
+# Local HTTP API v1
+
+Use JSON under /api/v1 on the loopback server. GET health first. Pass its per-process token as X-Forge-Token on every mutation. Reload after restarting Java. Send a fixed Content-Length of at most 32768 bytes. There is no cross-origin access. The accepted host is 127.0.0.1 or localhost with the actual port. If present, Origin must match the HTTP origin exactly.
+
+| Method and path | Request and response |
+| --- | --- |
+| GET /health | status and token |
+| GET /capabilities | engineError and dockerError are empty strings on successful probes |
+| GET /scenarios | Preset name to [v1 scenario](../contracts/README.md) |
+| POST /simulations | Scenario → id, scenario, result. Native result includes metrics and events |
+| POST /preview | Same without persistence, with an empty ID for the sample |
+| GET /simulations | Last 20 experiment IDs, policy and metric summaries |
+| GET /simulations/{id} | Full saved run including configuration for replay |
+| GET /campaigns | Cloud Fundamentals with ordered levels and conditions |
+| GET or DELETE /progress | Completed level IDs mapped to true, or reset and return an empty object |
+| POST /challenges/{id}/validate | Body {"run":"saved-id"} or {"session":"uuid"} → updated progress. Only server-held evidence counts |
+| GET /labs | Allowed template IDs and last session or null |
+| POST /labs/{id}/start | first or balance, empty JSON object. Returns 202 and session |
+| GET /lab-sessions/{id} | Last known session state, status text, latest samples, learning flags and error |
+| POST /lab-sessions/{id}/actions | {"action":"send","count":6} or action status, reset, stop-b or start-b. Returns 202 |
+| DELETE /lab-sessions/{id} | Queue project removal, returns 202 |
+
+Poll the session while STARTING, WORKING or REMOVING. READY and DEGRADED describe the latest container inspection. Use status to recheck. ERROR includes diagnostics. INTERRUPTED requires inspection, reset or removal. REMOVED persists in memory only until the next project or process exit. A 202 acknowledges scheduling only. Samples contain status (0 for transport failure), body and elapsed ms.
+
+Application errors include message. Codes include 400 invalid input, 403 browser guard, 404 unknown record, 409 lifecycle or prerequisites, 413 size or transfer encoding, 422 objective unmet, 429 execution or batch limit, 500 local storage, 502 malformed child response, 503 missing program and 504 timeout. Framework routing errors can use the standard Spring error envelope. Run comparison uses two ordinary submissions differing only in policy. The extra preview and list routes avoid filling history on page load and transferring every trace for the history view.

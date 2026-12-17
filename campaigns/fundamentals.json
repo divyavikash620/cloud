@@ -1,0 +1,202 @@
+{
+  "version": 1,
+  "title": "Cloud Fundamentals",
+  "levels": [
+    {
+      "id": "first",
+      "title": "The First Server",
+      "objective": "Run one request. Step through arrival, routing, service and completion.",
+      "prerequisites": [],
+      "initial": {
+        "version": 1,
+        "policy": "roundRobin",
+        "servers": [
+          {
+            "id": "api-01",
+            "serviceMs": 40,
+            "capacity": 1,
+            "weight": 1
+          }
+        ],
+        "traffic": {
+          "count": 1,
+          "intervalMs": 0
+        }
+      },
+      "allowed": [],
+      "conditions": {
+        "completed": 1
+      },
+      "hint": "Run the simulation and reset replay to inspect each step.",
+      "explanation": "A single worker spends 40 virtual milliseconds serving this request.",
+      "lab": "first"
+    },
+    {
+      "id": "overload",
+      "title": "The Overloaded Server",
+      "objective": "Make at least one request wait and one get rejected.",
+      "prerequisites": [
+        "first"
+      ],
+      "initial": {
+        "version": 1,
+        "policy": "roundRobin",
+        "servers": [
+          {
+            "id": "api-01",
+            "serviceMs": 40,
+            "capacity": 1,
+            "weight": 1
+          }
+        ],
+        "traffic": {
+          "count": 4,
+          "intervalMs": 50
+        }
+      },
+      "allowed": [
+        "traffic"
+      ],
+      "conditions": {
+        "minQueue": 1,
+        "minRejected": 1
+      },
+      "hint": "Try sending all four at once.",
+      "explanation": "One request can run and one can wait. Faster arrivals exhaust the waiting room.",
+      "lab": null
+    },
+    {
+      "id": "divide",
+      "title": "Divide the Traffic",
+      "objective": "Complete all eight requests across exactly two servers using round robin.",
+      "prerequisites": [
+        "overload"
+      ],
+      "initial": {
+        "version": 1,
+        "policy": "roundRobin",
+        "servers": [
+          {
+            "id": "api-01",
+            "serviceMs": 40,
+            "capacity": 1,
+            "weight": 1
+          }
+        ],
+        "traffic": {
+          "count": 8,
+          "intervalMs": 20
+        }
+      },
+      "allowed": [
+        "count"
+      ],
+      "conditions": {
+        "servers": 2,
+        "completed": 8,
+        "policy": "roundRobin"
+      },
+      "hint": "Add one copy of the worker.",
+      "explanation": "Alternating targets gives each worker 40 ms between assignments.",
+      "lab": null
+    },
+    {
+      "id": "unequal",
+      "title": "Unequal Machines",
+      "objective": "Change the routing policy so all 24 requests finish.",
+      "prerequisites": [
+        "divide"
+      ],
+      "initial": {
+        "version": 1,
+        "policy": "roundRobin",
+        "servers": [
+          {
+            "id": "api-01",
+            "serviceMs": 40,
+            "capacity": 3,
+            "weight": 3
+          },
+          {
+            "id": "api-02",
+            "serviceMs": 120,
+            "capacity": 3,
+            "weight": 1
+          }
+        ],
+        "traffic": {
+          "count": 24,
+          "intervalMs": 32
+        }
+      },
+      "allowed": [
+        "policy"
+      ],
+      "conditions": {
+        "completed": 24,
+        "policy": "weighted"
+      },
+      "hint": "Match the 3:1 service rate using the preset weights.",
+      "explanation": "Equal request counts can overload a slower worker. Weighted scheduling assigns more work to the faster machine.",
+      "lab": "balance"
+    },
+    {
+      "id": "alpha",
+      "title": "Checkpoint Alpha",
+      "objective": "Finish 24 requests with no rejection and P95 at most 120 ms. Keep both machines.",
+      "prerequisites": [
+        "unequal"
+      ],
+      "initial": {
+        "version": 1,
+        "policy": "roundRobin",
+        "servers": [
+          {
+            "id": "api-01",
+            "serviceMs": 40,
+            "capacity": 3,
+            "weight": 1
+          },
+          {
+            "id": "api-02",
+            "serviceMs": 120,
+            "capacity": 3,
+            "weight": 1
+          }
+        ],
+        "traffic": {
+          "count": 24,
+          "intervalMs": 32
+        }
+      },
+      "allowed": [
+        "policy",
+        "weight",
+        "capacity"
+      ],
+      "conditions": {
+        "completed": 24,
+        "maxP95": 120
+      },
+      "hint": "Use service rates to choose weights. A deeper queue can increase latency.",
+      "explanation": "Match the offered traffic to capacity. A larger buffer alone cannot increase service rate.",
+      "lab": null
+    },
+    {
+      "id": "reality",
+      "title": "Into Reality",
+      "objective": "Observe both real backends, stop B, obtain a response from A, restart B and observe B again. Remove the lab after validation.",
+      "prerequisites": [
+        "alpha"
+      ],
+      "initial": null,
+      "allowed": [],
+      "conditions": {
+        "labRecovered": true
+      },
+      "hint": "Send batches before, during and after failure.",
+      "explanation": "Nginx can retry an upstream connection failure. Measured latency includes host and network overhead.",
+      "lab": "balance"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+x-base: &base
+  image: nginx:1.28.2-alpine@sha256:5b4900b042ccfa8b0a73df622c3a60f2322faeb2be800cbee5aa7b44d241649e
+  user: "101:101"
+  read_only: true
+  tmpfs: ["/tmp:size=8m,mode=1777"]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  cpus: 0.25
+  mem_limit: 48m
+  pids_limit: 32
+  entrypoint:
+    - /bin/sh
+    - -ec
+    - |
+      cat > /tmp/nginx.conf <<CONFIG
+      pid /tmp/nginx.pid;
+      error_log /dev/stderr warn;
+      events { worker_connections 128; }
+      http {
+        access_log off;
+        client_body_temp_path /tmp/client;
+        proxy_temp_path /tmp/proxy;
+        fastcgi_temp_path /tmp/fastcgi;
+        uwsgi_temp_path /tmp/uwsgi;
+        scgi_temp_path /tmp/scgi;
+        $$CONFIGURATION
+      }
+      CONFIG
+      exec nginx -c /tmp/nginx.conf -g 'daemon off;'
+services:
+  a:
+    <<: *base
+    environment:
+      CONFIGURATION: 'server { listen 8080; location / { return 200 "backend-a"; } }'
+    ports: ["127.0.0.1::8080"]

@@ -1,0 +1,9 @@
+build/
+target/
+node_modules/
+dist/
+.cloudforge/
+*.log
+.idea/
+test-results/
+playwright-report/

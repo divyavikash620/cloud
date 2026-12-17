@@ -1,0 +1,10 @@
+# Local security boundary
+
+Trusted single-user development only. The repository, host, executables, default daemon and local data directory must be trusted. Never run this API as an internet service, tunnel it, or proxy it to other users. Local programs can read the browser token and manipulate records. Docker privileges can amount to host control.
+
+- Spring binds IPv4 loopback. Host and any supplied Origin are checked against the actual port. The UI is same-origin. The uncached health response supplies a random per-process CSRF token required in a custom header. No unrestricted CORS. CSP blocks framing and external scripts. The token is not authentication.
+- ProcessBuilder passes argument arrays directly. The engine receives only bounded JSON on stdin. Compose receives fixed options, an application UUID and a reviewed template. No arbitrary endpoints, commands, file paths or images are supplied by a browser. Compose uses the default local endpoint. Do not change daemon or checkout while sessions exist.
+- The lab image runs as UID 101 with all capabilities dropped, no new privileges, read-only root, small tmpfs, CPU, memory and PID limits. No host mounts. The entrypoint renders repository-controlled Nginx configuration inside tmpfs. Only the lab HTTP endpoint is published on loopback. Other local processes can reach it. Docker networking is not a hardened egress sandbox. Limits depend on daemon and cgroup support.
+- The supervisor bounds process duration, output and concurrent simulation slots. One lab operation runs at a time. Timeouts cannot roll back daemon work. Follow [recovery](CLOUDLAB.md). Pinned artifacts still need periodic vulnerability review.
+
+Before any remote execution, require independent authenticated tenants, authorization and audit trails, per-user storage and quotas, disposable isolated VMs or equivalent sandboxing, separate least-privilege daemon workers, denied-by-default networking, signed reviewed images, secret isolation, TLS, abuse controls and an independent cleanup reconciler. The current architecture provides none of those remote guarantees.

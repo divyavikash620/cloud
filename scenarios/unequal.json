@@ -1,0 +1,1 @@
+{"version":1,"policy":"roundRobin","servers":[{"id":"api-01","serviceMs":40,"capacity":3,"weight":3},{"id":"api-02","serviceMs":120,"capacity":3,"weight":1}],"traffic":{"count":24,"intervalMs":32}}
