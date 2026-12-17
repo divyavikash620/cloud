@@ -40,6 +40,10 @@ class Api {
   Object capabilities() {
     var problem = engine.problem();
     return Map.of(
+      "backendVersion",
+      Objects.toString(Api.class.getPackage().getImplementationVersion(), "development"),
+      "javaVersion",
+      Runtime.version().feature(),
       "engineError",
       problem,
       "engineVersion",

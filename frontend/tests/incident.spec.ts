@@ -118,8 +118,7 @@ test("seek through all four physical and routing states using the keyboard", asy
         .toBeLessThanOrEqual(width);
       if (width >= 1280)
         await expect(page.getByTitle("Step forward")).toBeInViewport();
-      if ([390, 768, 1280].includes(width))
-        await shot(page, "incident-" + width + "-" + theme.toLowerCase());
+      await shot(page, "incident-" + width + "-" + theme.toLowerCase());
     }
   }
 });

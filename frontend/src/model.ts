@@ -112,6 +112,8 @@ export interface Capabilities {
   engineError: string;
   dockerError?: string;
   engineVersion?: string;
+  backendVersion?: string;
+  javaVersion?: number;
 }
 let token = "";
 export async function api<T>(

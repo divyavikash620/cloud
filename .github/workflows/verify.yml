@@ -16,7 +16,6 @@ jobs:
     timeout-minutes: 20
     env:
       TEST_DOCKER: ${{ inputs.docker && '1' || '0' }}
-      CLOUDFORGE_DATA: ${{ github.workspace }}/backend/target/browser-data
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -33,6 +32,7 @@ jobs:
       - run: cd frontend && npx playwright install --with-deps chromium
       - name: Browser integration
         run: |
+          export CLOUDFORGE_DATA="$(mktemp -d)"
           bash scripts/start.sh &
           pid=$!
           trap 'kill "$pid"' EXIT

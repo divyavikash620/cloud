@@ -5,7 +5,7 @@ Use JSON under /api/v1 on the loopback server. GET health first. Pass its per-pr
 | Method and path | Request and response |
 | --- | --- |
 | GET /health | status and token |
-| GET /capabilities | engineError and dockerError are empty strings on successful probes. engineVersion is populated only on success |
+| GET /capabilities | engineError and dockerError are empty strings on successful probes. engineVersion is populated only on success. backendVersion comes from the JAR manifest (development if unpackaged), javaVersion from the active JVM |
 | GET /scenarios | Preset name to [scenario v1 or v2](../contracts/README.md) |
 | POST /simulations | Scenario → id, scenario, result. Native result includes metrics and events |
 | POST /preview | Same without persistence, with an empty ID for the sample |

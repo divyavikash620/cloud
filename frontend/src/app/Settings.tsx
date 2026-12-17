@@ -7,6 +7,7 @@ import { Systems } from "./Shell";
 import { Notice } from "../shared/ui";
 import { message } from "../model";
 import { version } from "../../package.json";
+declare const __BUILD_COMMIT__: string;
 export function Settings({
   prefs: p,
   env,
@@ -99,6 +100,23 @@ export function Settings({
             <RefreshCw />
             Refresh
           </button>
+        </div>
+        <div className="row wrap">
+          <small>
+            Frontend build{" "}
+            <code data-testid="build-commit" title={__BUILD_COMMIT__}>
+              {__BUILD_COMMIT__.replace(/^([a-f0-9]{12})[a-f0-9]+/, "$1")}
+            </code>
+          </small>
+          {env.caps && (
+            <>
+              <small>
+                Backend {env.caps.backendVersion ?? "unknown"} · Java{" "}
+                {env.caps.javaVersion ?? "unknown"}
+              </small>
+              <small>Engine {env.caps.engineVersion || "unavailable"}</small>
+            </>
+          )}
         </div>
         <Systems env={env} detail />
         {env.caps?.engineError && (
