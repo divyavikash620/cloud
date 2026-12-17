@@ -19,7 +19,7 @@ void verify(const Scenario &s, int trial) {
   auto &metrics = result.at("metrics");
   int total = 0;
   for (auto &node : s.servers)
-    total += s.weighted ? node.weight : 1;
+    total += s.policy == Policy::Weighted ? node.weight : 1;
   struct Worker {
     std::deque<int> ends;
     int assigned = 0, rejected = 0, peak = 0;
@@ -31,8 +31,9 @@ void verify(const Scenario &s, int trial) {
     ++request;
     int winner = 0, best = INT_MIN;
     for (size_t j = 0; j < workers.size(); j++) {
-      int deficit = request * (s.weighted ? s.servers[j].weight : 1) -
-                    workers[j].assigned * total;
+      int deficit =
+          request * (s.policy == Policy::Weighted ? s.servers[j].weight : 1) -
+          workers[j].assigned * total;
       if (deficit > best) {
         winner = j;
         best = deficit;
@@ -87,7 +88,7 @@ int main() {
   std::mt19937 rng(0xC10DF0);
   for (int trial = 0; trial < 160; trial++) {
     Scenario s;
-    s.weighted = trial % 2;
+    s.policy = trial % 2 ? Policy::Weighted : Policy::RoundRobin;
     int workers = 1 + rng() % 6;
     for (int j = 0; j < workers; j++)
       s.servers.push_back({"n" + std::to_string(j), 1 + int(rng() % 32),

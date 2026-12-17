@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "policy": "roundRobin",
+  "servers": [{ "id": "A", "serviceMs": 10, "capacity": 1, "weight": 1 }],
+  "arrivals": [0, 1, 2, 5, 10, 15, 20, 25, 30],
+  "observationEndMs": 40,
+  "faults": [
+    { "timeMs": 5, "serverId": "A", "action": "down" },
+    { "timeMs": 20, "serverId": "A", "action": "up" }
+  ],
+  "healthChecks": { "enabled": true, "intervalMs": 10, "failureThreshold": 1, "recoveryThreshold": 1 }
+}

@@ -30,9 +30,10 @@ int main() {
     };
     auto scenario = Scenario::parse(Json::parse(data, validate));
     status = 3;
+    const size_t limit = scenario.version == 2 ? 1572864 : 524288;
     auto output = SimulationEngine{}.run(std::move(scenario)).dump();
-    if (output.size() > 524288)
-      throw std::length_error("Output exceeds 512 KiB");
+    if (output.size() > limit)
+      throw std::length_error("Native result exceeds the versioned byte limit");
     std::cout << output << '\n';
     return 0;
   } catch (const std::exception &e) {

@@ -6,8 +6,8 @@ using namespace forge;
   throw std::runtime_error(#condition)
 int main() {
   EventScheduler q;
-  for (auto e : {Event{4, -1, 1, {}}, Event{3, -1, 0, {}}, Event{4, 0, 3, {}},
-                 Event{4, 1, 2, {}}})
+  for (auto e : {Event{4, Kind::Arrival, 1, -1}, Event{3, Kind::Arrival, 0, -1},
+                 Event{4, Kind::Finish, 3, 0}, Event{4, Kind::Finish, 2, 1}})
     q.push(e);
   for (int order : {0, 2, 3, 1}) {
     CHECK(q.top().order == order);
