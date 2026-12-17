@@ -18,12 +18,13 @@ export function Playground({
   work: Workbench;
   level?: Level;
 }) {
+  const [axis, setAxis] = useState("health");
   const [closed, close] = useState(false);
   const stop =
     !!w.issue || !env.caps || !!env.caps.engineError || w.busy || w.sample;
   function compare() {
     close(false);
-    w.execute(true);
+    w.execute(w.draft.version === 2 ? axis : "policy");
   }
   const presets = env.course!.presets;
   return (
@@ -41,6 +42,8 @@ export function Playground({
               {!presets[w.preset] && <option disabled>{w.preset}</option>}
               <option value="unequal">Unequal machines</option>
               <option value="burst">Traffic burst</option>
+              <option value="incident">Incident · Detection</option>
+              <option value="crash">Incident · Queue loss</option>
             </select>
           </>
         ) : (
@@ -70,8 +73,40 @@ export function Playground({
           >
             <RotateCcw />
           </button>
+          {!level && w.draft.version === 2 && (
+            <select
+              aria-label="Comparison target"
+              value={axis}
+              onChange={(e) => setAxis(e.target.value)}
+              disabled={w.busy}
+            >
+              <option value="health">
+                Probes {w.draft.healthChecks.enabled ? "off" : "on"}
+              </option>
+              <option
+                value="roundRobin"
+                disabled={w.draft.policy === "roundRobin"}
+              >
+                Round robin
+              </option>
+              <option value="weighted" disabled={w.draft.policy === "weighted"}>
+                Weighted RR
+              </option>
+              <option
+                value="leastOutstanding"
+                disabled={w.draft.policy === "leastOutstanding"}
+              >
+                Least outstanding
+              </option>
+            </select>
+          )}
           {!level && (
-            <button disabled={stop} onClick={compare}>
+            <button
+              disabled={
+                stop || (w.draft.version === 2 && axis === w.draft.policy)
+              }
+              onClick={compare}
+            >
               <Columns2 />
               Compare
             </button>
@@ -106,7 +141,7 @@ export function Playground({
         </button>
       )}
       {w.comparison && !closed && (
-        <Dialog title="Policy comparison" close={() => close(true)}>
+        <Dialog title="Run comparison" close={() => close(true)}>
           <Comparison
             a={w.comparison[0]}
             b={w.comparison[1]}

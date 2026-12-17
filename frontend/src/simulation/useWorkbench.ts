@@ -72,7 +72,7 @@ export function useWorkbench(
     report("");
     bump((n) => n + 1);
   }
-  async function execute(both = false) {
+  async function execute(both?: string) {
     if (issue || busy || sample) return;
     const stamp = ++generation.current;
     report("");
@@ -85,13 +85,33 @@ export function useWorkbench(
       show(a);
       if (both)
         try {
-          const b = await api<Run>("simulations", {
-            ...draft,
-            policy: draft.policy === "weighted" ? "roundRobin" : "weighted",
-          });
+          const other =
+            both === "health" && draft.version === 2
+              ? {
+                  ...draft,
+                  healthChecks: {
+                    ...draft.healthChecks,
+                    enabled: !draft.healthChecks.enabled,
+                  },
+                }
+              : {
+                  ...draft,
+                  policy:
+                    both === "policy"
+                      ? draft.policy === "weighted"
+                        ? "roundRobin"
+                        : "weighted"
+                      : both,
+                };
+          const b = await api<Run>("simulations", other);
           if (stamp === generation.current) setComparison([a, b]);
         } catch (e) {
-          report("The first run was saved. Comparison failed. " + message(e));
+          report(
+            "The first run was saved in Experiments (" +
+              a.id +
+              "). Comparison failed. " +
+              message(e),
+          );
         }
     } catch (e) {
       report(message(e));

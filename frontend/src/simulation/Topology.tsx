@@ -7,7 +7,12 @@ import {
   Minimize,
   Check,
   CircleX,
+  HeartPulse,
+  AlertTriangle,
+  ShieldOff,
+  Clock3,
 } from "lucide-react";
+import { healthLabel } from "./incidents";
 import { Hardware } from "../shared/Hardware";
 import { policies, type Snapshot, type Scenario, type Step } from "../model";
 
@@ -80,7 +85,7 @@ export function Topology({
   const minWidth = narrow ? 322 : 615;
   const minHeight = Math.max(
     narrow ? 228 : 158,
-    nodes.length * (dense ? 77 : 108),
+    nodes.length * (s.version === 2 ? (dense ? 104 : 136) : dense ? 77 : 108),
   );
   function fit(reset = false) {
     const el = viewport.current!;
@@ -232,15 +237,39 @@ export function Topology({
             </button>
             {nodes.map((n, i) => {
               const current = e?.server === n.id;
+              const Status = n.up
+                ? n.eligible
+                  ? HeartPulse
+                  : Clock3
+                : n.eligible
+                  ? AlertTriangle
+                  : ShieldOff;
               return (
                 <button
                   key={n.id}
-                  aria-label={"Inspect " + n.id}
+                  aria-label={
+                    "Inspect " +
+                    n.id +
+                    (s.version === 2
+                      ? ", " +
+                        healthLabel(n) +
+                        ", active " +
+                        (n.active ? 1 : 0) +
+                        ", queue " +
+                        n.queue +
+                        ", failed " +
+                        n.failed
+                      : "")
+                  }
                   aria-pressed={
                     selected?.kind === "server" && selected.id === n.id
                   }
                   className={
                     "worker device " +
+                    (s.version === 2
+                      ? "incident-worker " +
+                        (!n.up ? "offline " : !n.eligible ? "pending " : "")
+                      : "") +
                     (current ? "hot " : "") +
                     (current && e?.type === "REQUEST_REJECTED" ? "reject" : "")
                   }
@@ -256,6 +285,12 @@ export function Topology({
                       {n.active ? "Busy #" + n.active : "Idle"}
                     </span>
                   </span>
+                  {s.version === 2 && (
+                    <span className="row health-state">
+                      <Status />
+                      {healthLabel(n)}
+                    </span>
+                  )}
                   <Queue
                     ids={snapshot.waiting.get(n.id)!}
                     capacity={
@@ -267,7 +302,8 @@ export function Topology({
                   <span className="row totals">
                     <Check />
                     {n.completed} done <CircleX />
-                    {n.rejected} rejected
+                    {n.rejected} rejected{" "}
+                    {s.version === 2 && <span>{n.failed} failed</span>}
                   </span>
                 </button>
               );

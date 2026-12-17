@@ -1,3 +1,4 @@
+import { Markers } from "./IncidentTimeline";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { Play, Pause, StepForward, StepBack, RotateCcw } from "lucide-react";
 import { speeds } from "../app/preferences";
@@ -89,17 +90,23 @@ export function Replay({
           label={run ? (run.id ? "Recorded run" : "Sample replay") : "Draft"}
         />
         <div className="playback">
+          {s.version === 2 && <Markers {...{ events, index, go }} />}
           <div className="row step">
-            <span className="eyebrow">At current step</span>
+            <span className="eyebrow">Current replay state</span>
             <time>{current?.timeMs ?? 0} ms</time>
             <span
-              className={current?.type === "REQUEST_REJECTED" ? "danger" : ""}
+              className={
+                current?.type === "REQUEST_REJECTED" ||
+                current?.type === "REQUEST_FAILED"
+                  ? "danger"
+                  : ""
+              }
             >
               {error ||
                 (current
                   ? describe(current)
                   : len
-                    ? "Before first arrival"
+                    ? "Before first event"
                     : "No events to display.")}
             </span>
           </div>
@@ -177,6 +184,7 @@ export function Replay({
         setTab={setTab}
       />
       <Analysis
+        incident={s.version === 2}
         metrics={run?.result.metrics}
         {...{ events, index, go, snapshot }}
       />

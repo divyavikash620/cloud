@@ -17,7 +17,7 @@ import {
 } from "../model";
 import { Loading, Notice } from "../shared/ui";
 import { MetricsPanel } from "../simulation/Analysis";
-import { Comparison, Distribution } from "./Comparison";
+import { Comparison, Distribution, IncidentDetails } from "./Comparison";
 
 type Summary = { id: string; policy: Policy; summary: Metrics };
 function date(id: string) {
@@ -38,9 +38,12 @@ function Details({ run: r, restore }: { run: Run; restore: (r: Run) => void }) {
           View replay
         </button>
       </div>
-      <small>{date(r.id)}</small>
+      <small>
+        {date(r.id)} · Engine {r.result.engineVersion} · Scenario v{s.version}
+      </small>
       <h3>Final run results</h3>
       <MetricsPanel m={r.result.metrics} />
+      <IncidentDetails run={r} />
       <Distribution runs={[r]} />
       <h3>Input configuration</h3>
       {s.traffic ? (
@@ -64,6 +67,7 @@ function Details({ run: r, restore }: { run: Run; restore: (r: Run) => void }) {
                 "Weight",
                 "Completed",
                 "Rejected",
+                "Failed",
                 "Peak queue",
               ].map((k) => (
                 <th key={k}>{k}</th>
@@ -81,6 +85,7 @@ function Details({ run: r, restore }: { run: Run; restore: (r: Run) => void }) {
                   <td>{n.weight}</td>
                   <td>{m.completed}</td>
                   <td>{m.rejected}</td>
+                  <td>{m.failed ?? "—"}</td>
                   <td>{m.maxQueue}</td>
                 </tr>
               );
@@ -208,7 +213,8 @@ export function Experiments({ restore }: { restore: (r: Run) => void }) {
                   <small>
                     {m.servers.length}{" "}
                     {m.servers.length === 1 ? "server" : "servers"} ·{" "}
-                    {m.completed}/{m.arrived} completed
+                    {m.completed}/{m.arrived} completed{" "}
+                    {m.failed !== undefined ? " · " + m.failed + " failed" : ""}
                   </small>
                 </button>
               ))}

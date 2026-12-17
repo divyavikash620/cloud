@@ -169,16 +169,13 @@
     align-self: center;
   }
   dialog .pair .record small {
-    grid-row: 2;
+    grid-column: 1;
   }
   dialog .pair .record b {
     grid-area: 1/2/3/3;
   }
   dialog .pair .record span {
-    grid-area: 2/1;
+    grid-area: 3/2;
     justify-content: end;
-  }
-  dialog .pair .record small {
-    grid-column: 1;
   }
 }

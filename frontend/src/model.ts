@@ -4,24 +4,83 @@ export interface Server {
   capacity: number;
   weight: number;
 }
-export type Policy = "roundRobin" | "weighted";
-export interface Scenario {
-  version: 1;
-  policy: Policy;
+export type Policy = "roundRobin" | "weighted" | "leastOutstanding";
+export interface Fault {
+  timeMs: number;
+  serverId: string;
+  action: "down" | "up";
+}
+export interface Checks {
+  enabled: boolean;
+  intervalMs: number;
+  failureThreshold: number;
+  recoveryThreshold: number;
+}
+interface Workload {
   servers: Server[];
   traffic?: { count: number; intervalMs: number };
   arrivals?: number[];
 }
-export interface Step {
-  seq: number;
-  timeMs: number;
-  type: string;
+export type IncidentScenario = Workload & {
+  version: 2;
+  policy: Policy;
+  faults: Fault[];
+  healthChecks: Checks;
+  observationEndMs: number;
+};
+export type Scenario =
+  | IncidentScenario
+  | (Workload & { version: 1; policy: Exclude<Policy, "leastOutstanding"> });
+export type Reason =
+  | "IN_FLIGHT_INTERRUPTED"
+  | "QUEUE_LOST"
+  | "SERVER_UNAVAILABLE"
+  | "NO_HEALTHY_SERVER";
+export const causes: Record<Reason, string> = {
+  IN_FLIGHT_INTERRUPTED: "Service interrupted",
+  QUEUE_LOST: "Queue lost",
+  SERVER_UNAVAILABLE: "Target unavailable",
+  NO_HEALTHY_SERVER: "No eligible server",
+};
+type BaseStep = { seq: number; timeMs: number };
+type Detail = { arrivalMs: number; queueDepth: number | null };
+type Physical = { up: boolean; eligible: boolean };
+export type RequestStep = BaseStep & {
   request: number;
   server: string | null;
-  payload: { queueDepth: number | null; arrivalMs: number };
-}
+  type:
+    | "REQUEST_ARRIVED"
+    | "REQUEST_ROUTED"
+    | "REQUEST_QUEUED"
+    | "REQUEST_REJECTED"
+    | "SERVICE_STARTED"
+    | "SERVICE_COMPLETED";
+  payload: Detail;
+};
+export type Infrastructure = BaseStep & { request: null; server: string } & (
+    | { type: "SERVER_DOWN" | "SERVER_UP"; payload: Physical }
+    | {
+        type: "HEALTH_PROBE";
+        payload: Physical & { successes: number; failures: number };
+      }
+    | {
+        type: "HEALTH_CHANGED";
+        payload: { previous: boolean; eligible: boolean };
+      }
+  );
+export type LostStep = BaseStep & {
+  type: "REQUEST_FAILED";
+  request: number;
+  server: string | null;
+  payload: Detail & { reason: Reason };
+};
+export type Step = RequestStep | Infrastructure | LostStep;
 export interface Metrics {
   arrived: number;
+  failed?: number;
+  failureReasons?: Record<Reason, number>;
+  successRate?: number | null;
+  durationMs: number;
   completed: number;
   rejected: number;
   throughputRps: number | null;
@@ -31,6 +90,8 @@ export interface Metrics {
   servers: {
     id: string;
     assigned: number;
+    failed?: number;
+    busyMs: number;
     completed: number;
     rejected: number;
     utilization: number | null;
@@ -40,11 +101,17 @@ export interface Metrics {
 export interface Run {
   id: string;
   scenario: Scenario;
-  result: { metrics: Metrics; events: Step[] };
+  result: {
+    version: 1 | 2;
+    engineVersion: string;
+    metrics: Metrics;
+    events: Step[];
+  };
 }
 export interface Capabilities {
   engineError: string;
   dockerError?: string;
+  engineVersion?: string;
 }
 let token = "";
 export async function api<T>(
@@ -119,8 +186,61 @@ export function draftError(s: Scenario) {
         ". Enter ordered whole milliseconds from 0 to 30000000, separated by commas."
       );
   }
+  if (s.version === 2) {
+    const end = s.observationEndMs,
+      h = s.healthChecks;
+    const last = s.traffic
+      ? (s.traffic.count - 1) * s.traffic.intervalMs
+      : (s.arrivals?.at(-1) ?? 0);
+    if (!integer(end, 1, 30000000) || last > end)
+      return "Observation end must include every arrival and be within 1–30000000 ms.";
+    if (
+      !integer(h.intervalMs, 1, 60000) ||
+      !integer(h.failureThreshold, 1, 5) ||
+      !integer(h.recoveryThreshold, 1, 5)
+    )
+      return "Use a probe interval of 1–60000 ms and thresholds of 1–5.";
+    if (h.enabled && Math.floor(end / h.intervalMs) > 200)
+      return (
+        "Maximum 200 probe rounds. Increase the interval to at least " +
+        (Math.floor(end / 201) + 1) +
+        " ms."
+      );
+    return faultError(s);
+  }
 }
-export const policies = { roundRobin: "Round robin", weighted: "Weighted RR" };
+export function faultError(s: IncidentScenario) {
+  const last = new Map<string, Fault>();
+  if (s.faults.length > 24) return "Use at most 24 changes.";
+  for (const [i, f] of s.faults.entries()) {
+    const prefix = "Change " + (i + 1) + " · ",
+      prior = last.get(f.serverId);
+    if (!s.servers.some((n) => n.id === f.serverId))
+      return prefix + "Restore " + f.serverId + " or change its schedule.";
+    if (
+      !Number.isInteger(f.timeMs) ||
+      f.timeMs < (s.faults[i - 1]?.timeMs ?? 0) ||
+      f.timeMs > s.observationEndMs
+    )
+      return prefix + "Enter an ordered whole time within observation.";
+    if (prior?.timeMs === f.timeMs)
+      return prefix + "Use distinct times for " + f.serverId + ".";
+    if (f.action === (prior?.action ?? "up"))
+      return (
+        prefix +
+        f.serverId +
+        " is already " +
+        f.action +
+        ". Alternate down and recovery."
+      );
+    last.set(f.serverId, f);
+  }
+}
+export const policies = {
+  roundRobin: "Round robin",
+  weighted: "Weighted RR",
+  leastOutstanding: "Least outstanding requests",
+};
 export interface RequestState {
   id: number;
   arrival: number;
@@ -128,6 +248,8 @@ export interface RequestState {
   server: string | null;
   start?: number;
   completed?: number;
+  ended?: number;
+  reason?: Reason;
   last: number;
 }
 export function traceAt(s: Scenario, events: Step[], index: number) {
@@ -137,13 +259,29 @@ export function traceAt(s: Scenario, events: Step[], index: number) {
     ...server,
     queue: 0,
     active: 0,
+    up: true,
+    eligible: true,
+    hits: 0,
+    misses: 0,
+    failed: 0,
     assigned: 0,
     completed: 0,
     rejected: 0,
   }));
   let arrived = 0;
   const end = Math.max(0, Math.min(events.length, Math.floor(index)));
-  for (const e of events.slice(0, end)) {
+  for (let i = 0; i < end; i++) {
+    const e = events[i];
+    const node = nodes.find((n) => n.id === e.server);
+    if (e.request === null) {
+      if (!node) continue;
+      if (e.type === "HEALTH_CHANGED") node.eligible = e.payload.eligible;
+      else if (e.type === "HEALTH_PROBE") {
+        node.hits = e.payload.successes;
+        node.misses = e.payload.failures;
+      } else node.up = e.payload.up;
+      continue;
+    }
     if (e.type === "REQUEST_ARRIVED") {
       arrived++;
       requests.push({
@@ -156,7 +294,19 @@ export function traceAt(s: Scenario, events: Step[], index: number) {
     }
     const r = requests[e.request - 1];
     r.last = e.seq;
-    const node = nodes.find((n) => n.id === e.server);
+    if (e.type === "REQUEST_FAILED") {
+      r.state = "Failed";
+      r.reason = e.payload.reason;
+      r.ended = e.timeMs;
+      if (node) {
+        node.failed++;
+        const line = waiting.get(node.id)!;
+        if (node.active === r.id) node.active = 0;
+        else if (line[0] === r.id) line.shift();
+        node.queue = line.length;
+      }
+      continue;
+    }
     if (!node) continue;
     node.queue = e.payload.queueDepth ?? 0;
     const queue = waiting.get(node.id)!;
@@ -184,6 +334,7 @@ export function traceAt(s: Scenario, events: Step[], index: number) {
         break;
       case "REQUEST_REJECTED":
         r.state = "Rejected";
+        r.ended = e.timeMs;
         node.rejected++;
     }
   }

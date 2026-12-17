@@ -81,6 +81,20 @@ export function Inspector({
           {node ? (
             <>
               <h3>{node.id}</h3>
+              {s.version === 2 && (
+                <dl>
+                  <dt>Physical</dt>
+                  <dd>{node.up ? "Up" : "Down"}</dd>
+                  <dt>Routing</dt>
+                  <dd>{node.eligible ? "Eligible" : "Ineligible"}</dd>
+                  <dt>Probe streak</dt>
+                  <dd>
+                    {node.hits} good · {node.misses} bad
+                  </dd>
+                  <dt>Failed</dt>
+                  <dd>{node.failed}</dd>
+                </dl>
+              )}
               <dl>
                 <dt>Service time</dt>
                 <dd>{node.serviceMs} ms</dd>
@@ -133,9 +147,11 @@ export function Inspector({
             <>
               <h3>{policies[s.policy]}</h3>
               <p>
-                {s.policy === "weighted"
-                  ? "Smooth weighted routing favors each worker in proportion to its weight."
-                  : "Assignments alternate in declaration order, including rejected requests."}
+                {s.policy === "leastOutstanding"
+                  ? "Choose the eligible worker with the fewest active and waiting requests. Ties use declaration order. Service speed is unknown."
+                  : s.policy === "weighted"
+                    ? "Smooth weighted routing favors each worker in proportion to its weight."
+                    : "Assignments rotate across eligible workers, including rejected requests."}
               </p>
               {snapshot.nodes.map((n) => (
                 <p key={n.id}>

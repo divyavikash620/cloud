@@ -1,3 +1,4 @@
+import { IncidentEditor } from "./IncidentEditor";
 import { Plus, Minus, Trash2, Server, GitFork, Radio } from "lucide-react";
 import { type Scenario, type Policy, policies } from "../model";
 export function Editor({
@@ -77,19 +78,34 @@ export function Editor({
           <GitFork />
           Routing policy
         </h3>
-        <div className="segmented">
-          {(Object.keys(policies) as Policy[]).map((k) => (
-            <button
-              aria-pressed={s.policy === k}
-              type="button"
-              key={k}
-              onClick={() => edit({ ...s, policy: k })}
-            >
-              {policies[k]}
-            </button>
-          ))}
-        </div>
+        {s.version === 2 ? (
+          <select
+            aria-label="Routing policy"
+            value={s.policy}
+            onChange={(e) => edit({ ...s, policy: e.target.value as Policy })}
+          >
+            {Object.entries(policies).map(([id, title]) => (
+              <option key={id} value={id}>
+                {title}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <div className="segmented">
+            {(["roundRobin", "weighted"] as const).map((k) => (
+              <button
+                aria-pressed={s.policy === k}
+                type="button"
+                key={k}
+                onClick={() => edit({ ...s, policy: k })}
+              >
+                {policies[k]}
+              </button>
+            ))}
+          </div>
+        )}
       </fieldset>
+      {s.version === 2 && <IncidentEditor {...{ s, edit, locked }} />}
       <fieldset disabled={locked("traffic")} hidden={locked("traffic")}>
         <h3>
           <Radio />

@@ -741,3 +741,201 @@ td {
 .map button.device:active:not(:disabled) {
   transform: translate(-50%, -50%);
 }
+
+/* Incident scenarios share the workbench and its constrained panel heights. */
+.editor .checks,
+.editor .schedule {
+  display: grid;
+  gap: 8px;
+}
+.editor :is(.checks, .schedule) h3 {
+  margin: 0;
+}
+.checks label:not(.row),
+.schedule label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  min-width: 0;
+  flex: 1;
+}
+.checks input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  accent-color: var(--button);
+}
+.editor :is(.checks, .schedule) input[type="number"] {
+  width: 100%;
+  min-width: 0;
+}
+.fault {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.fault select {
+  min-width: 0;
+  flex: 1;
+  font-size: 12px;
+  padding-inline: 4px;
+}
+.editor .fault label {
+  flex: 1 0 100%;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+}
+.editor .fault label input[type="number"] {
+  width: 50%;
+}
+.worker .health-state {
+  font-weight: 650;
+  font-size: 12px;
+  color: var(--success);
+  gap: 5px;
+}
+.health-state svg {
+  width: 14px;
+  height: 14px;
+}
+.worker.offline .health-state {
+  color: var(--danger);
+}
+.worker.pending .health-state {
+  color: var(--warning);
+}
+.map .worker.offline {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 7%, var(--surface));
+}
+.map .worker.pending {
+  border-style: dashed;
+  border-color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 7%, var(--surface));
+}
+.map .worker.incident-worker .totals {
+  font-size: 11px;
+  gap: 4px;
+  white-space: nowrap;
+}
+.incident-worker .worker-head b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.markers,
+.changes {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.markers {
+  margin-bottom: 4px;
+}
+.changes {
+  overflow: auto;
+  scrollbar-width: thin;
+  flex: 1;
+}
+.markers select,
+.markers button,
+.incident-list button,
+.filters select,
+.filters button {
+  font-size: 11px;
+  min-height: 25px;
+  padding: 3px 6px;
+  white-space: nowrap;
+}
+.markers select {
+  max-width: 36%;
+  min-width: 0;
+}
+.changes button {
+  flex: none;
+}
+.markers button[aria-current="true"] {
+  background: var(--selected);
+  border-color: var(--accent);
+}
+.markers button:focus-visible {
+  outline-offset: -2px;
+}
+.incident-list {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+}
+.incident-list section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px;
+  background: var(--canvas);
+  border-radius: 6px;
+}
+.incident-list section strong {
+  overflow-wrap: anywhere;
+}
+.incident-list .row {
+  gap: 5px;
+}
+.reasons {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.reasons b {
+  color: var(--text);
+}
+.comparison pre {
+  max-height: 250px;
+  overflow: auto;
+  font-size: 12px;
+}
+@media (min-width: 1050px) {
+  .dock .figures.reliability {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+  .dock .figures.reliability > div {
+    padding-inline: 8px;
+  }
+  .dock .figures.reliability strong {
+    font-size: clamp(16px, 1.4vw, 22px);
+  }
+}
+@media (max-width: 760px) {
+  .bench-bar .push {
+    flex-wrap: wrap;
+  }
+  .bench-bar select {
+    max-width: 100%;
+  }
+  .dock .tabs {
+    flex-wrap: wrap;
+  }
+  .dock .tabs button {
+    padding: 4px 6px;
+  }
+  .markers {
+    flex-wrap: wrap;
+  }
+  .markers select {
+    max-width: 100%;
+  }
+  .changes {
+    flex: 1 0 100%;
+  }
+  .instruments:has(.incident-worker) {
+    grid-template-rows: 550px auto auto;
+  }
+}
