@@ -1,5 +1,9 @@
 # CloudForge v0.2
 
+## Workspace redesign
+
+Home, Academy, five-stage missions, Playground, CloudLab, Experiments and Settings use one responsive shell. See [design decisions](PRODUCT_DESIGN.md) and [browser coverage](TESTING.md).
+
 ## Reliability changes
 
 - Native scenario parsing and library checks reject invalid input. Fixed-seed tests compare both policies against an independent finish-time model. The API verifies event transitions and metric conservation.
@@ -10,11 +14,13 @@
 ## Known limits
 
 - One fixed topology, 1–6 workers, 500 requests and 2500 events. Each worker serves one request at a time. The simulator has no networking, failures or concurrent service within a worker.
-- The event list shows the latest 100 applied events. Seek earlier to inspect older entries. The full bounded trace stays available. Simulated metrics cannot predict real HTTP timing.
+- The event list shows up to 100 applied and 50 upcoming events. Seek to inspect a different range. The full bounded trace stays available. Simulated metrics cannot predict real HTTP timing.
 - Each comparison consumes two of the 20 local history slots. Skipped records still count toward retention. There is no automatic backup or power-loss guarantee. Use one application process per data directory.
 - Labs support one project at a time on the local default Docker endpoint. Status can change between inspections. Port reachability cannot guarantee a successful HTTP response. Slow image pulls, daemon restarts or lost metadata may require manual cleanup.
 - Challenge validation checks saved outcomes. The trusted local owner can edit these files. CloudForge is for single-user learning on loopback.
 - Local verification used Linux x86-64, JDK 21, Node 24, Chromium and Docker with Compose. Windows with Docker Desktop, macOS and hosted CI still need direct verification.
+- The active mission and drafts persist during in-app navigation only. Browser reload resets predictions, playback and unsaved work. Use Experiments to reopen recorded runs.
+- Compact layouts use internal scroll and zoom for dense topologies. Extremely long IDs may wrap. Screen-reader behavior and high-zoom usability need direct user testing.
 
 ## Recommended v0.3 milestone
 

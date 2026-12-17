@@ -1,22 +1,12 @@
-import {
-  SlidersHorizontal,
-  Plus,
-  Minus,
-  Trash2,
-  RotateCcw,
-  Server,
-  GitFork,
-  Radio,
-} from "lucide-react";
-import { type Scenario, type Policy, policies } from "./model";
+import { Plus, Minus, Trash2, Server, GitFork, Radio } from "lucide-react";
+import { type Scenario, type Policy, policies } from "../model";
 export function Editor({
   s,
   edit,
   i,
   select,
   allowed,
-  reset,
-  changed,
+
   busy,
   tabs,
 }: {
@@ -27,8 +17,6 @@ export function Editor({
   select: (i: number) => void;
   busy: boolean;
   allowed?: string[];
-  reset: () => void;
-  changed: boolean;
 }) {
   const node = s.servers[i],
     locked = (key: string) => !!allowed && !allowed.includes(key);
@@ -58,6 +46,9 @@ export function Editor({
           <input
             id={id}
             required
+            aria-invalid={
+              !Number.isInteger(value) || value < min || value > max
+            }
             type="number"
             min={min}
             max={max}
@@ -81,28 +72,12 @@ export function Editor({
   }
   return (
     <section className="editor" inert={busy} aria-label="Scenario draft">
-      <div className="panel-title">
-        <h2>
-          <SlidersHorizontal />
-          Configuration
-        </h2>
-        {changed && <span className="tag">Edited</span>}
-        <button
-          type="button"
-          title="Reset draft to loaded configuration"
-          className="icon push"
-          disabled={!changed}
-          onClick={reset}
-        >
-          <RotateCcw />
-        </button>
-      </div>
-      <fieldset disabled={locked("policy")}>
+      <fieldset disabled={locked("policy")} hidden={locked("policy")}>
         <h3>
           <GitFork />
           Routing policy
         </h3>
-        <div className="tabs">
+        <div className="segmented">
           {(Object.keys(policies) as Policy[]).map((k) => (
             <button
               aria-pressed={s.policy === k}
@@ -115,7 +90,7 @@ export function Editor({
           ))}
         </div>
       </fieldset>
-      <fieldset disabled={locked("traffic")}>
+      <fieldset disabled={locked("traffic")} hidden={locked("traffic")}>
         <h3>
           <Radio />
           Workload
@@ -193,6 +168,7 @@ export function Editor({
           Servers <span className="muted">({s.servers.length})</span>
           <button
             type="button"
+            hidden={locked("count")}
             disabled={locked("count") || s.servers.length >= 6}
             onClick={() => {
               let n = 1;
@@ -207,7 +183,11 @@ export function Editor({
             <Plus /> Add
           </button>
         </h3>
-        <div className="tabs wrap" role="group" aria-label="Server settings">
+        <div
+          className="segmented wrap"
+          role="group"
+          aria-label="Server settings"
+        >
           {s.servers.map((n, j) => (
             <button
               key={n.id}
@@ -223,7 +203,7 @@ export function Editor({
           ))}
         </div>
         {(["serviceMs", "capacity", "weight"] as const).map((k, j) => (
-          <div key={k}>
+          <div key={k} hidden={locked(k)}>
             {number(
               ["Service time (ms)", "Queue capacity", "Routing weight"][j],
               node[k],
@@ -240,6 +220,12 @@ export function Editor({
             )}
           </div>
         ))}
+        {allowed && (
+          <p className="muted">
+            {node.serviceMs} ms service · {node.capacity} waiting slots · weight{" "}
+            {node.weight}
+          </p>
+        )}
         <small>
           Queue capacity excludes the active request. Weights apply only to
           weighted RR.
@@ -247,7 +233,10 @@ export function Editor({
         <button
           type="button"
           className="remove"
-          disabled={locked("count") || s.servers.length === 1}
+          hidden={locked("count")}
+          disabled={
+            locked("count") || s.servers.length === 1 || (!!allowed && i === 0)
+          }
           onClick={() => {
             select(0);
             edit({ ...s, servers: s.servers.filter((_, a) => i !== a) });

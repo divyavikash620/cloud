@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, navigate } from "./support";
 import { replay, type Run, type Scenario } from "../src/model";
 
 test("every prefix of a native trace can be reconstructed backwards", async ({
@@ -76,7 +76,7 @@ test("every prefix of a native trace can be reconstructed backwards", async ({
 test("reset cancels playback and reruns preserve results under new IDs", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/#/playground");
   async function execute(): Promise<Run> {
     const response = page.waitForResponse("**/api/v1/simulations");
     await page.getByText("Run simulation").click();
@@ -102,7 +102,7 @@ test("reset cancels playback and reruns preserve results under new IDs", async (
 test("history explains skipped files and recovers from an expired selection", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/#/playground");
   await page.getByText("Run simulation").click();
   await expect(page.getByText("Recorded run")).toBeVisible();
   await page.route(
@@ -125,12 +125,12 @@ test("history explains skipped files and recovers from an expired selection", as
       }),
     { times: 1 },
   );
-  await page.getByText("History", { exact: true }).click();
+  await navigate(page, "Experiments");
   await expect(page.getByText(/Skipped 1 unreadable/)).toBeVisible();
-  await page.locator(".record").first().click();
   await expect(page.getByRole("alert")).toContainText("expired");
   await page.getByText("Refresh history").click();
   await page.locator(".record").first().click();
+  await page.getByText("View replay").click();
   await expect(page.getByText("Recorded run")).toBeVisible();
 });
 
@@ -155,12 +155,16 @@ test("a failed lab poll clears previously reported readiness", async ({
     }),
   );
   await page.route("**/lab-sessions/test", (r) => r.abort());
-  await page.goto("/");
-  await page.getByText("CloudLab", { exact: true }).click();
-  await expect(page.getByText("READY", { exact: true })).toBeVisible();
+  await page.goto("/#/playground");
+  await navigate(page, "CloudLab");
+  await expect(
+    page.locator(".operations .badge").filter({ hasText: /^READY$/ }),
+  ).toBeVisible();
   await expect(page.getByText("Status unknown")).toBeVisible({
     timeout: 10000,
   });
-  await expect(page.getByText("READY", { exact: true })).toHaveCount(0);
+  await expect(
+    page.locator(".operations .badge").filter({ hasText: /^READY$/ }),
+  ).toHaveCount(0);
   await expect(page.getByText("Refresh session")).toBeEnabled();
 });

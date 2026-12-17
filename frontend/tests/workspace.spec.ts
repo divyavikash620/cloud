@@ -1,8 +1,8 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, navigate, challenge, shot } from "./support";
 test("native configuration, replay, comparison and history", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/#/playground");
   await expect(page.getByText("Sample replay")).toBeVisible();
   await page.getByLabel("Requests", { exact: true }).fill("16");
   await page.getByText("Run simulation").click();
@@ -19,23 +19,42 @@ test("native configuration, replay, comparison and history", async ({
   await page.getByTitle("Pause").click();
   await page.getByText("Compare", { exact: true }).click();
   await expect(page.locator(".comparison .record")).toHaveCount(2);
-  await page.getByText("History", { exact: true }).click();
+  await expect(page.locator(".comparison")).toContainText("Same arrivals");
+  await shot(page, "comparison");
+  await page.keyboard.press("Escape");
+  await navigate(page, "Experiments");
   await page.locator(".record").first().click();
+  await page.getByText("View replay").click();
   await expect(page.getByLabel("Requests", { exact: true })).toHaveValue("16");
 });
 test("missing engine", async ({ page }) => {
   await page.route("**/capabilities", (r) =>
     r.fulfill({ json: { engineError: "Missing binary" } }),
   );
-  await page.goto("/");
+  await page.goto("/#/playground");
   await expect(page.getByText("Run simulation")).toBeDisabled();
   await expect(page.getByRole("alert")).toContainText("Missing binary");
+  await expect(page.getByText("Sample replay")).toHaveCount(0);
+  await shot(page, "engine-unavailable-fixture");
 });
 test("first five levels persist", async ({ page }) => {
+  test.setTimeout(120000);
   await page.goto("/");
-  await page.getByText("Campaigns", { exact: true }).click();
   for (let i = 0; i < 5; i++) {
-    await page.locator(".levels section").nth(i).getByRole("button").click();
+    await challenge(page, i);
+    if (i === 0)
+      await expect(page.getByText("Add", { exact: true })).toBeHidden();
+    if (i === 1) {
+      await page.getByText("Run simulation").click();
+      await page.getByText("Validate run").click();
+      await expect(page.getByRole("alert")).toContainText("Objective not met");
+      await shot(page, "mission-failure");
+      await page.getByLabel("Interval (ms)").fill("10");
+      await expect(page.getByText("Validate run")).toBeDisabled();
+      await navigate(page, "Playground");
+      await page.goBack();
+      await expect(page.getByLabel("Interval (ms)")).toHaveValue("10");
+    }
     if (i === 1) await page.getByLabel("Interval (ms)").fill("0");
     if (i === 2) await page.getByText("Add", { exact: true }).click();
     if (i >= 3) await page.getByText("Weighted RR", { exact: true }).click();
@@ -43,11 +62,25 @@ test("first five levels persist", async ({ page }) => {
     await page.getByText("Run simulation").click();
     await page.getByText("Validate run").click();
     await expect(page.locator(".passed")).toBeVisible();
+    if (i === 1) await shot(page, "debrief");
+    await navigate(page, "Academy");
+    if (i === 0) {
+      await page.locator(".path button").first().click();
+      await page.getByText("Replay mission").click();
+      await expect(page.getByText("Make a prediction")).toBeVisible();
+      await expect(page.locator(".passed")).toHaveCount(0);
+      await navigate(page, "Academy");
+    }
     await page.reload();
-    await page.getByText("Campaigns", { exact: true }).click();
-    await expect(page.locator(".levels section").nth(i)).toContainText(
-      "Complete",
+    await expect(page.locator(".path button").nth(i)).toContainText(
+      "Completed",
     );
+    await page.locator(".path button").nth(i).click();
+    await expect(page.getByText("Replay mission")).toBeEnabled();
+    if (i === 4) {
+      await page.getByText("Replay mission").click();
+      await expect(page.getByText("Make a prediction")).toBeVisible();
+    }
   }
 });
 test("Docker unavailable leaves native simulation operational", async ({
@@ -56,11 +89,16 @@ test("Docker unavailable leaves native simulation operational", async ({
   await page.route("**/capabilities", (r) =>
     r.fulfill({ json: { engineError: "", dockerError: "Daemon unavailable" } }),
   );
-  await page.goto("/");
+  await page.goto("/#/playground");
   await expect(page.getByText("Sample replay")).toBeVisible();
-  await page.getByText("CloudLab", { exact: true }).click();
+  await navigate(page, "CloudLab");
   await expect(page.getByText("Start first server")).toBeDisabled();
   await expect(page.getByRole("alert")).toContainText("Docker unavailable");
+  await shot(page, "docker-unavailable-fixture");
+  const refreshed = page.waitForResponse("**/capabilities");
+  await page.getByText("Recheck Docker", { exact: true }).click();
+  await refreshed;
+  await expect(page.getByText("Start first server")).toBeDisabled();
 });
 test("practical checkpoint and cleanup", async ({ page }) => {
   test.skip(
@@ -68,13 +106,13 @@ test("practical checkpoint and cleanup", async ({ page }) => {
     "Requires explicit Docker opt-in and isolated application data",
   );
   test.setTimeout(240000);
-  await page.goto("/");
-  await page.getByText("Campaigns", { exact: true }).click();
-  await page.locator(".levels section").last().getByRole("button").click();
+  await page.goto("/#/playground");
+  page.on("dialog", (d) => d.accept());
+  await challenge(page, 5);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const state = (value: string) =>
-    expect(page.locator(".lab .badge").first()).toHaveText(value, {
+    expect(page.locator(".operations .badge").first()).toHaveText(value, {
       timeout: 100000,
     });
   const started = page.waitForResponse((r) =>
@@ -88,6 +126,7 @@ test("practical checkpoint and cleanup", async ({ page }) => {
     await expect(page.getByText("backend-b").first()).toBeVisible({
       timeout: 10000,
     });
+    await shot(page, "active-lab");
     await button("Stop B").click();
     await state("DEGRADED");
     await page.waitForTimeout(1100);
@@ -100,12 +139,31 @@ test("practical checkpoint and cleanup", async ({ page }) => {
     await page.waitForTimeout(2500);
     await button("Send requests").click();
     await button("Validate recovery").click();
-    await expect(page.locator(".passed")).toContainText("Level complete");
+    await expect(page.locator(".passed")).toContainText("Mission complete");
   } finally {
-    await expect(page.locator(".lab code")).toHaveText("cf-" + id);
+    await navigate(page, "CloudLab");
+    await expect(page.locator(".lab-map code")).toHaveText("cf-" + id);
     await button("Stop & remove").click();
     await expect(page.getByText("Project removed")).toBeVisible({
       timeout: 100000,
     });
   }
+});
+
+test("progress reset can be cancelled and confirmed independently of history", async ({
+  page,
+}) => {
+  await page.goto("/#/settings");
+  const reset = page.getByRole("button", { name: "Reset progress" });
+  await expect(reset).toBeEnabled();
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await reset.click();
+  await expect(reset).toBeEnabled();
+  page.once("dialog", (dialog) => dialog.accept());
+  await reset.click();
+  await expect(page.getByText("Progress reset.")).toBeVisible();
+  await navigate(page, "Academy");
+  await expect(page.locator(".path li.locked")).toHaveCount(5);
+  await navigate(page, "Experiments");
+  await expect(page.getByText("View replay")).toBeVisible();
 });

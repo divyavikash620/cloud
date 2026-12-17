@@ -63,6 +63,8 @@ export async function api<T>(
     });
     data = await response.json();
   } catch (e) {
+    if (e instanceof TypeError)
+      window.dispatchEvent(new Event("forge-offline"));
     if (e instanceof SyntaxError)
       throw Error(
         "The local API returned unreadable data. Check the Spring Boot log and reload.",
@@ -119,7 +121,18 @@ export function draftError(s: Scenario) {
   }
 }
 export const policies = { roundRobin: "Round robin", weighted: "Weighted RR" };
-export function replay(s: Scenario, events: Step[], index: number) {
+export interface RequestState {
+  id: number;
+  arrival: number;
+  state: string;
+  server: string | null;
+  start?: number;
+  completed?: number;
+  last: number;
+}
+export function traceAt(s: Scenario, events: Step[], index: number) {
+  const waiting = new Map(s.servers.map((n) => [n.id, [] as number[]]));
+  const requests: RequestState[] = [];
   const nodes = s.servers.map((server) => ({
     ...server,
     queue: 0,
@@ -131,24 +144,53 @@ export function replay(s: Scenario, events: Step[], index: number) {
   let arrived = 0;
   const end = Math.max(0, Math.min(events.length, Math.floor(index)));
   for (const e of events.slice(0, end)) {
-    if (e.type === "REQUEST_ARRIVED") arrived++;
+    if (e.type === "REQUEST_ARRIVED") {
+      arrived++;
+      requests.push({
+        id: e.request,
+        arrival: e.timeMs,
+        state: "Arrived",
+        server: null,
+        last: e.seq,
+      });
+    }
+    const r = requests[e.request - 1];
+    r.last = e.seq;
     const node = nodes.find((n) => n.id === e.server);
     if (!node) continue;
     node.queue = e.payload.queueDepth ?? 0;
+    const queue = waiting.get(node.id)!;
     switch (e.type) {
       case "REQUEST_ROUTED":
+        r.server = node.id;
+        r.state = "Routed";
         node.assigned++;
         break;
+      case "REQUEST_QUEUED":
+        queue.push(e.request);
+        r.state = "Queued";
+        break;
       case "SERVICE_STARTED":
+        if (queue[0] === e.request) queue.shift();
+        r.start = e.timeMs;
+        r.state = "Processing";
         node.active = e.request;
         break;
       case "SERVICE_COMPLETED":
+        r.completed = e.timeMs;
+        r.state = "Completed";
         node.active = 0;
         node.completed++;
         break;
       case "REQUEST_REJECTED":
+        r.state = "Rejected";
         node.rejected++;
     }
   }
+  return { nodes, arrived, waiting, requests };
+}
+export type Snapshot = ReturnType<typeof traceAt>;
+export function replay(s: Scenario, events: Step[], index: number) {
+  const { nodes, arrived } = traceAt(s, events, index);
   return { nodes, arrived };
 }

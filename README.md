@@ -2,11 +2,25 @@
 
 A local learning workspace for request queues and load balancing. Compare two routing algorithms on the same traffic, replay the native event trace, then stop and recover a real Nginx upstream. No accounts, database or cloud credentials.
 
+## Find your way around
+
+Home opens at `http://127.0.0.1:8080/`. Choose **Start learning** to inspect the Academy path, or **Open playground** to go straight to the native simulator. The illustrations on Home and in lessons are conceptual. Playground uses engine events. CloudLab runs local containers only after you explicitly start a lab.
+
+| Workspace | What to try |
+| --- | --- |
+| Academy | Pick a mission, read the lesson and make a prediction. Experiment, then submit a real run in Challenge. Only backend validation unlocks the next mission. |
+| Playground | Change a draft, run or compare, then select a component. The timeline shows virtual time. The dock switches between final metrics, trace and requests. |
+| CloudLab | Check Docker, start a reviewed project and inspect individual HTTP responses. Use **Stop & remove** when finished. |
+| Experiments | Select a saved run, compare it with another, or restore its complete configuration and replay. |
+| Settings | Choose light, dark or system appearance, motion, sidebar and default speed. Refresh diagnostics or reset progress here. |
+
+See [product design](docs/PRODUCT_DESIGN.md) for screen behavior and visual conventions.
+
 ## What changed in v0.2
 
 - C++ validates workloads and checks queue and timing invariants. Java verifies the trace and recomputes metrics before saving or restoring an experiment.
 - Replay supports forward and backward seeking, event selection, reset, playback speed, zoom and fullscreen. The responsive workspace includes light and dark themes and keyboard controls.
-- History keeps 20 local records. A damaged file produces a warning while other runs remain available. Valid v0.1 traces are still readable.
+- Experiments keeps 20 local records. A damaged file produces a warning while other runs remain available. Valid v0.1 traces are still readable.
 - CloudLab checks the actual containers and loopback port, shows the last check time, handles interrupted sessions and verifies project cleanup. Docker is optional for the simulator and first five challenges.
 
 ## Run locally
@@ -59,7 +73,9 @@ bash scripts/build.sh
 bash scripts/start.sh
 ```
 
-Open **http://127.0.0.1:8080/** in your browser. Use **Stop & remove** for any active lab before stopping Java with Ctrl+C. To develop the frontend, run `cd frontend && npm run dev` in another terminal and refresh after each rebuild. The browser and API use the same origin.
+Open **http://127.0.0.1:8080/** in your browser. Use **Stop & remove** for any active lab before stopping Java with Ctrl+C. To develop the frontend, run `cd frontend && npm run dev` in another terminal and refresh after each rebuild. The browser and API use the same origin. On Windows with WSL mirrored networking, keep the same loopback URL. Check `curl -fsS http://127.0.0.1:8080/ -o /dev/null` in Ubuntu if the browser cannot connect. Keep the server bound to loopback.
+
+Upgrading from the previous v0.2 interface requires rebuilding the frontend and refreshing the browser. Saved runs and progress use the existing data directory. No database migration or separate web server is required.
 
 ### Individual builds
 
@@ -78,15 +94,15 @@ Without TEST_NATIVE the Java suite can run independently. Backend commands must 
 | --- | --- |
 | Engine offline or invalid response | Rebuild with `bash scripts/native.sh`. If set, `CLOUDFORGE_ENGINE` must point to an executable v0.2.0 CLI. Restart Java and reload. |
 | Missing UI or rejected local request | Build from the repository root, start with the script and reload the loopback URL after any Java restart. Port 8080 must be free. |
-| Request timed out | Check the Spring log and refresh History or CloudLab before retrying. An operation may finish after the browser stops waiting. |
+| Request timed out | Check the Spring log and refresh Experiments or CloudLab before retrying. An operation may finish after the browser stops waiting. |
 | Skipped experiment or corrupt progress | Stop Java and back up the data directory. Restore the affected JSON file or move it aside. Resetting progress clears completed levels. Follow the [lab recovery guide](docs/CLOUDLAB.md) before changing any lab records. |
 | Storage error | Check directory ownership, free space and atomic rename support. Use a local filesystem and a separate data directory for each process. |
 
 ### First experiment
 
 1. Playground loads a native sample without saving it. Under Unequal machines choose Compare. With 24 arrivals the slower server rejects three under round robin. Smooth weighted routing finishes all 24.
-2. Select either comparison row. Reset playback, step through a routed request and inspect the server queue. Select an event to seek. Editing the draft leaves the recording intact until you run again. Run metrics describe the full experiment. The canvas follows the playhead. History restores saved inputs and results.
-3. Campaigns guides you through Cloud Fundamentals. Validate each run. The last level requires real Docker. See [lab requirements and recovery](docs/CLOUDLAB.md) before starting it.
+2. Select either comparison row. Reset playback, step through a routed request and inspect the server queue. Select an event to seek. Editing the draft leaves the recording intact until you run again. Run metrics describe the full experiment. The canvas follows the playhead. Experiments restores saved inputs and results.
+3. Academy guides you through Cloud Fundamentals. Use Challenge to validate each run. The last level requires real Docker. See [lab requirements and recovery](docs/CLOUDLAB.md) before starting it.
 
 ## Repository guide
 

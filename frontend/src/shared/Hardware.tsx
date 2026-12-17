@@ -5,7 +5,7 @@ export function Hardware({ kind }: { kind: "source" | "router" | "server" }) {
   const id = useId();
   const paint = (name: string) => "url(#" + id + name + ")";
   const accent =
-    kind === "source" ? "#77aeff" : kind === "router" ? "#50f1dc" : "#86b9d3";
+    kind === "source" ? "#77aeff" : kind === "router" ? "#ffcb88" : "#86b9d3";
   const tile =
     "M-54 0 Q-58 -3 -53 -6 L-6 -30 Q0 -33 6 -30 L53 -6 Q58 -3 54 0 L6 25 Q0 28 -6 25 Z";
   const left =
@@ -42,7 +42,7 @@ export function Hardware({ kind }: { kind: "source" | "router" | "server" }) {
           right: ["#0f1c30", "#314960"],
           top: ["#5e7795", "#243852"],
           glass:
-            kind === "source" ? ["#486dae", "#1c345f"] : ["#36b7bc", "#104654"],
+            kind === "source" ? ["#486dae", "#1c345f"] : ["#ffb468", "#b34d18"],
           face: ["#3b516f", "#192b43"],
         }).map(([name, [a, b]]) => (
           <linearGradient
@@ -121,7 +121,7 @@ export function Hardware({ kind }: { kind: "source" | "router" | "server" }) {
           {plate(-19, 1, "glass", true)}
           <g
             transform="translate(0 -22) scale(1 .61)"
-            stroke="#d5fff9"
+            stroke="#fff7dd"
             strokeWidth="5"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -129,7 +129,7 @@ export function Hardware({ kind }: { kind: "source" | "router" | "server" }) {
           >
             <path d="M-30 0H-12C0 0 0 -19 13 -19H27 M20 -26L28 -19L20 -12 M-12 0C0 0 0 19 13 19H27 M20 12L28 19L20 26" />
           </g>
-          <path d="M-39 13l14 7m4 2 7 4" stroke="#54e6d7" strokeWidth="2.5" />
+          <path d="M-39 13l14 7m4 2 7 4" stroke="#ffac59" strokeWidth="2.5" />
         </>
       ) : (
         <>
