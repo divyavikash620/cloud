@@ -3,7 +3,6 @@ package forge;
 import com.fasterxml.jackson.databind.*;
 import java.io.*;
 import java.util.*;
-import java.util.concurrent.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -19,14 +18,29 @@ class Labs {
       lab,
       state = "NEW",
       containers = "",
-      error = "";
+      error = "",
+      operation = "";
     public boolean sawA, sawB, failedOver, recovered, stopped;
+    public long checkedAt;
     public List<Docker.Sample> samples = new ArrayList<>();
+
+    boolean live() {
+      return "READY".equals(state) || "DEGRADED".equals(state);
+    }
+
+    void fail(String message) {
+      state = "ERROR";
+      error = message;
+      containers = "";
+      checkedAt = 0;
+      operation = "";
+    }
   }
 
   private final Docker docker;
   private final Store store;
   private final ObjectMapper json;
+  // Published sessions are snapshots. Only the worker mutates its private copy.
   private Session current;
   private boolean busy;
   private long lastSend;
@@ -37,39 +51,75 @@ class Labs {
     this.json = json;
   }
 
-  // Lazy recovery keeps unavailable Docker and damaged lab files off the simulation path.
   private synchronized Session current() throws IOException {
-    if (current == null) {
-      for (String key : store.keys("lab-")) {
-        var saved = json.treeToValue(store.read(key), Session.class);
-        if (
-          !key.equals("lab-" + saved.id) || !TEMPLATES.contains(saved.lab)
-        ) throw new Failure(500, "Invalid session metadata");
-        saved.state = "INTERRUPTED";
-        saved.containers = "Refresh status or remove this project";
-        current = saved;
-        break;
-      }
-    }
-    return current;
+    if (current != null) return current;
+    var keys = store.keys("lab-");
+    if (keys.isEmpty()) return null;
+    if (keys.size() != 1) throw new Failure(
+      409,
+      "Multiple lab records found. Review Compose labels and follow docs/CLOUDLAB.md before starting another lab."
+    );
+    String key = keys.getFirst();
+    var data = store.read(key);
+    String id = data.path("id").asText(""),
+      lab = data.path("lab").asText("");
+    if (
+      !id.matches("[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}") ||
+      !key.equals("lab-" + id) ||
+      !TEMPLATES.contains(lab)
+    ) throw new Failure(
+      500,
+      "Invalid session identity. Follow docs/CLOUDLAB.md to verify and remove the orphaned project."
+    );
+    // Trust only the project identity after a restart. Old status, samples
+    // and unfinished challenge evidence can describe a different container.
+    Session saved = new Session();
+    saved.id = id;
+    saved.lab = lab;
+    saved.state = "INTERRUPTED";
+    current = saved;
+    return saved;
+  }
+
+  private Session requireSession(String id) throws IOException {
+    var s = current();
+    if (s == null || !s.id.equals(id)) throw new Failure(
+      404,
+      "Session not found. Refresh CloudLab."
+    );
+    return s;
   }
 
   @GetMapping("/labs")
   Object list() throws IOException {
     var response = json.createObjectNode();
     response.set("templates", json.valueToTree(TEMPLATES));
-    response.set("session", json.valueToTree(current()));
+    response.set("session", json.valueToTree(verified(current())));
     return response;
   }
 
   @GetMapping("/lab-sessions/{id}")
-  synchronized Session get(@PathVariable String id) throws IOException {
-    var s = current();
-    if (s == null || !s.id.equals(id)) throw new Failure(
-      404,
-      "Session not found"
-    );
-    return s;
+  Session get(@PathVariable String id) throws IOException {
+    return verified(requireSession(id));
+  }
+
+  // Never hold the lifecycle lock across a Docker call. A concurrent action
+  // supersedes this inspection, even if the inspection finishes later.
+  private Session verified(Session previous) {
+    if (previous == null || !previous.live()) return previous;
+    var s = copy(previous);
+    try {
+      inspect(s);
+      if (s.stopped != previous.stopped) s.fail(
+        "Backend state changed outside CloudLab. Refresh status before continuing."
+      );
+    } catch (Failure ex) {
+      s.fail(ex.getMessage());
+    }
+    synchronized (this) {
+      if (current == previous) current = s;
+      return current;
+    }
   }
 
   @PostMapping("/labs/{lab}/start")
@@ -77,8 +127,13 @@ class Labs {
   synchronized Session start(@PathVariable String lab) throws IOException {
     if (!TEMPLATES.contains(lab)) throw new Failure(404, "Unknown laboratory");
     if (current() != null && !current.state.equals("REMOVED")) {
-      if (current.lab.equals(lab)) return current;
-      throw new Failure(409, "Remove the active project first");
+      if (
+        current.lab.equals(lab) && current.state.equals("STARTING")
+      ) return current;
+      throw new Failure(
+        409,
+        "A project already exists. Refresh CloudLab to inspect, reset or remove it."
+      );
     }
     Session s = new Session();
     s.lab = lab;
@@ -89,26 +144,27 @@ class Labs {
   record Action(String action, int count) {}
 
   static void validate(Session s, Action input) {
+    String name = input.action();
     if (
-      input.action() == null ||
-      !Set.of("status", "reset", "send", "stop-b", "start-b").contains(
-        input.action()
-      )
+      name == null ||
+      !Set.of("status", "reset", "send", "stop-b", "start-b").contains(name)
     ) throw new Failure(400, "Unsupported lab action");
     if (
-      input.action().equals("send") && (input.count() < 1 || input.count() > 10)
-    ) throw new Failure(400, "Send 1..10 requests");
+      name.equals("send")
+        ? (input.count() < 1 || input.count() > 10)
+        : input.count() != 0
+    ) throw new Failure(400, "Only send accepts a count of 1–10 requests.");
+    if (name.endsWith("-b") && !s.lab.equals("balance")) throw new Failure(
+      400,
+      "No backend B"
+    );
     if (
-      input.action().endsWith("-b") && !s.lab.equals("balance")
-    ) throw new Failure(400, "No backend B");
-    if (
-      !Set.of("reset", "status").contains(input.action()) &&
-      !Set.of("READY", "DEGRADED").contains(s.state)
+      !Set.of("reset", "status").contains(name) && !s.live()
     ) throw new Failure(409, "Refresh status or reset first");
     if (
-      (input.action().equals("stop-b") && s.stopped) ||
-      (input.action().equals("start-b") && !s.stopped)
-    ) throw new Failure(409, "Invalid backend transition");
+      (name.equals("stop-b") && s.stopped) ||
+      (name.equals("start-b") && !s.stopped)
+    ) throw new Failure(409, "Invalid backend transition. Refresh status.");
   }
 
   @PostMapping("/lab-sessions/{id}/actions")
@@ -117,7 +173,7 @@ class Labs {
     @PathVariable String id,
     @RequestBody Action input
   ) throws IOException {
-    var s = get(id);
+    var s = requireSession(id);
     validate(s, input);
     return schedule(s, input.action(), input.count());
   }
@@ -125,9 +181,13 @@ class Labs {
   @DeleteMapping("/lab-sessions/{id}")
   @ResponseStatus(HttpStatus.ACCEPTED)
   synchronized Session delete(@PathVariable String id) throws IOException {
-    var s = get(id);
+    var s = requireSession(id);
     if (s.state.equals("REMOVED") || s.state.equals("REMOVING")) return s;
     return schedule(s, "remove", 0);
+  }
+
+  private Session copy(Session session) {
+    return json.convertValue(session, Session.class);
   }
 
   private Session schedule(Session s, String action, int count)
@@ -144,116 +204,152 @@ class Labs {
       );
       lastSend = now;
     }
-    var snapshot = json.convertValue(s, Session.class);
+    var snapshot = copy(s);
     snapshot.error = "";
+    snapshot.operation = action;
+    snapshot.containers = "";
+    snapshot.checkedAt = 0;
     snapshot.state = switch (action) {
       case "start" -> "STARTING";
       case "remove" -> "REMOVING";
       default -> "WORKING";
     };
-    store.write("lab-" + s.id, json.valueToTree(snapshot));
+    if (
+      action.equals("reset") || action.equals("send")
+    ) snapshot.samples.clear();
+    if (action.equals("reset")) snapshot.sawA = snapshot.sawB =
+      snapshot.failedOver = snapshot.recovered = snapshot.stopped = false;
+    var worker = copy(snapshot);
+    // Keep only the recovery identity. Write it before any Docker side effects.
+    store.write(
+      "lab-" + s.id,
+      json.createObjectNode().put("id", s.id).put("lab", s.lab)
+    );
     current = snapshot;
     busy = true;
-    Thread.startVirtualThread(() ->
-      work(json.convertValue(snapshot, Session.class), action, count)
-    );
+    Thread.startVirtualThread(() -> work(worker, action, count));
     return snapshot;
+  }
+
+  private String inspect(Session s) {
+    String text = docker.compose(
+      s,
+      "ps",
+      "-a",
+      "--format",
+      "{{.Service}} {{.State}}"
+    );
+    var states = text.lines().toList();
+    boolean balance = s.lab.equals("balance");
+    boolean stopped = balance && states.contains("b exited");
+    if (
+      states.size() != (balance ? 3 : 1) ||
+      !states.contains("a running") ||
+      (balance &&
+        (!states.contains("gateway running") ||
+          (!states.contains("b running") && !stopped)))
+    ) throw new Failure(
+      502,
+      "Expected lab containers missing, paused or stopped. Reset the project or remove it."
+    );
+    String address = docker.endpoint(s);
+    s.containers = text;
+    s.stopped = stopped;
+    s.state = stopped ? "DEGRADED" : "READY";
+    s.checkedAt = System.currentTimeMillis();
+    return address;
   }
 
   private void work(Session s, String action, int count) {
     try {
       String problem = docker.problem();
       if (!problem.isEmpty()) throw new Failure(503, problem);
-      if (action.equals("remove") || action.equals("reset")) docker.compose(
-        s,
-        "down",
-        "-t",
-        "2"
-      );
-      if (action.equals("remove")) {
-        s.state = "REMOVED";
-        s.containers = "";
-      } else {
-        switch (action) {
-          case "reset", "start" -> {
-            s.samples.clear();
-            s.sawA = s.sawB = s.failedOver = s.recovered = s.stopped = false;
-            docker.compose(s, "up", "-d", "--wait", "--wait-timeout", "20");
-          }
-          case "stop-b" -> docker.compose(s, "stop", "-t", "2", "b");
-          case "start-b" -> docker.compose(s, "start", "b");
-          case "send" -> send(s, count);
-          case "status" -> {
-          }
-          default -> throw new Failure(400, "Invalid operation");
-        }
-        s.containers = docker.compose(
-          s,
-          "ps",
-          "-a",
-          "--format",
-          "{{.Service}} {{.State}}"
-        );
-        Set<String> states = new HashSet<>(s.containers.lines().toList());
-        boolean balance = s.lab.equals("balance");
-        s.stopped = balance && states.contains("b exited");
-        if (
-          !states.contains("a running") ||
-          (balance &&
-            (!states.contains("gateway running") ||
-              (!states.contains("b running") && !s.stopped)))
-        ) throw new Failure(
-          502,
-          "Expected containers missing or stopped. Reset the project."
-        );
-        s.state = s.stopped ? "DEGRADED" : "READY";
+      if (action.equals("remove") || action.equals("reset")) {
+        docker.compose(s, "down", "-t", "2");
+        docker.verifyRemoval(s);
       }
-    } catch (Exception e) {
-      s.state = "ERROR";
-      s.error = e.getMessage();
-      s.containers = "Status unknown";
-    }
-    synchronized (this) {
-      try {
-        if (s.state.equals("REMOVED")) store.remove("lab-" + s.id);
-        else {
-          var metadata =
-            (com.fasterxml.jackson.databind.node.ObjectNode) json.valueToTree(
-              s
+      switch (action) {
+        case "remove" -> {
+          s.state = "REMOVED";
+          s.samples.clear();
+        }
+        case "start", "reset" -> {
+          docker.compose(s, "up", "-d", "--wait", "--wait-timeout", "20");
+          inspect(s);
+          if (s.stopped) throw new Failure(
+            502,
+            "Backend B failed to start. Reset or remove the project."
+          );
+        }
+        case "status" -> inspect(s);
+        case "send", "stop-b", "start-b" -> {
+          boolean wasStopped = s.stopped;
+          String address = inspect(s);
+          if (s.stopped != wasStopped) throw new Failure(
+            409,
+            "Backend state changed. Refresh status before proceeding."
+          );
+          if (action.equals("send")) {
+            for (int i = 0; i < count; i++) s.samples.add(
+              docker.request(address)
             );
-          metadata.remove("error");
-          store.write("lab-" + s.id, metadata);
+            inspect(s);
+            if (s.stopped != wasStopped) throw new Failure(
+              409,
+              "Backend state changed during the batch. Refresh status and retry."
+            );
+            recordEvidence(s);
+          } else {
+            boolean stop = action.equals("stop-b");
+            if (stop) docker.compose(s, "stop", "-t", "2", "b");
+            else docker.compose(s, "start", "b");
+            inspect(s);
+            if (s.stopped != stop) throw new Failure(
+              502,
+              "Backend B did not reach the requested state. Refresh status."
+            );
+          }
         }
-      } catch (Exception e) {
-        s.state = "ERROR";
-        s.error = "Could not save session. Check storage and retry cleanup.";
+        default -> throw new Failure(400, "Invalid operation");
       }
+    } catch (Exception ex) {
+      s.fail(
+        ex instanceof Failure
+          ? ex.getMessage()
+          : "Lab operation failed. Check Docker and refresh status."
+      );
+    } finally {
+      publish(s);
+    }
+  }
+
+  private synchronized void publish(Session s) {
+    s.operation = "";
+    try {
+      if (s.state.equals("REMOVED")) store.remove("lab-" + s.id);
+    } catch (Exception ex) {
+      s.fail(
+        "Project removed but its local record remains. Check storage and retry cleanup."
+      );
+    } finally {
       current = s;
       busy = false;
     }
   }
 
-  private void send(Session s, int count) {
-    String address = docker.compose(
-      s,
-      "port",
-      s.lab.equals("first") ? "a" : "gateway",
-      "8080"
-    );
-    s.samples.clear();
-    for (int i = 0; i < count; i++) {
-      var r = docker.request(address);
-      s.samples.add(r);
+  private static void recordEvidence(Session s) {
+    for (var r : s.samples) {
       if (r.status() != 200) continue;
-      if (!s.stopped) {
+      if (s.stopped) {
+        if (s.sawA && s.sawB && r.body().equals("backend-a")) s.failedOver =
+          true;
+      } else {
         if (r.body().equals("backend-a")) s.sawA = true;
         if (r.body().equals("backend-b")) {
           s.sawB = true;
           if (s.failedOver) s.recovered = true;
         }
-      } else if (
-        s.sawA && s.sawB && r.body().equals("backend-a")
-      ) s.failedOver = true;
+      }
     }
   }
 }

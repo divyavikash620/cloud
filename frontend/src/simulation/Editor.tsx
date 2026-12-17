@@ -1,16 +1,21 @@
-import { SlidersHorizontal, Plus, Trash2 } from "lucide-react";
-import { type Scenario, type Policy, policies } from "./model";
+import { Plus, Minus, Trash2, Server, GitFork, Radio } from "lucide-react";
+import { type Scenario, type Policy, policies } from "../model";
 export function Editor({
   s,
   edit,
   i,
   select,
   allowed,
+
+  busy,
+  tabs,
 }: {
+  tabs: React.RefObject<(HTMLButtonElement | null)[]>;
   s: Scenario;
   edit: (v: Scenario) => void;
   i: number;
   select: (i: number) => void;
+  busy: boolean;
   allowed?: string[];
 }) {
   const node = s.servers[i],
@@ -23,33 +28,56 @@ export function Editor({
     max: number,
     disabled = false,
   ) {
+    const id = "setting-" + label.replace(/[^a-z0-9]/gi, "");
     return (
-      <label>
-        {label}
-        <input
-          required
-          type="number"
-          min={min}
-          max={max}
-          disabled={disabled}
-          value={Number.isNaN(value) ? "" : value}
-          onChange={(e) => set(e.target.valueAsNumber)}
-        />
-      </label>
+      <div className="field">
+        <label htmlFor={id}>{label}</label>
+        <div className="stepper">
+          <button
+            type="button"
+            title={"Decrease " + label}
+            disabled={disabled || value <= min}
+            onClick={() =>
+              set(Number.isNaN(value) ? min : Math.max(min, value - 1))
+            }
+          >
+            <Minus />
+          </button>
+          <input
+            id={id}
+            required
+            aria-invalid={
+              !Number.isInteger(value) || value < min || value > max
+            }
+            type="number"
+            min={min}
+            max={max}
+            disabled={disabled}
+            value={Number.isNaN(value) ? "" : value}
+            onChange={(e) => set(e.target.valueAsNumber)}
+          />
+          <button
+            type="button"
+            title={"Increase " + label}
+            disabled={disabled || value >= max}
+            onClick={() =>
+              set(Number.isNaN(value) ? min : Math.min(max, value + 1))
+            }
+          >
+            <Plus />
+          </button>
+        </div>
+      </div>
     );
   }
   return (
-    <section className="editor">
-      <div className="bar">
-        <h2>
-          <SlidersHorizontal />
-          Configuration
-        </h2>
-        <small className="push">Draft</small>
-      </div>
-      <fieldset disabled={locked("policy")}>
-        <h3>Routing policy</h3>
-        <div className="tabs">
+    <section className="editor" inert={busy} aria-label="Scenario draft">
+      <fieldset disabled={locked("policy")} hidden={locked("policy")}>
+        <h3>
+          <GitFork />
+          Routing policy
+        </h3>
+        <div className="segmented">
           {(Object.keys(policies) as Policy[]).map((k) => (
             <button
               aria-pressed={s.policy === k}
@@ -62,8 +90,11 @@ export function Editor({
           ))}
         </div>
       </fieldset>
-      <fieldset disabled={locked("traffic")}>
-        <h3>Workload</h3>
+      <fieldset disabled={locked("traffic")} hidden={locked("traffic")}>
+        <h3>
+          <Radio />
+          Workload
+        </h3>
         <select
           aria-label="Traffic pattern"
           value={s.traffic ? "constant" : "explicit"}
@@ -110,6 +141,8 @@ export function Editor({
           <label>
             Arrival times (ms)
             <textarea
+              aria-describedby="arrival-help"
+              maxLength={10000}
               defaultValue={s.arrivals?.join(", ")}
               onChange={(e) =>
                 edit({
@@ -117,19 +150,25 @@ export function Editor({
                   arrivals: e.target.value.trim()
                     ? e.target.value
                         .split(",")
-                        .map((x) => (x.trim() ? Number(x) : NaN))
+                        .map((x) => (/^\d+$/.test(x.trim()) ? Number(x) : NaN))
                     : [],
                 })
               }
             />
+            <small id="arrival-help">
+              Separate times with commas. Equal times create a burst. Leave
+              blank for zero requests.
+            </small>
           </label>
         )}
       </fieldset>
-      <fieldset>
+      <fieldset className="servers">
         <h3>
-          Servers · {s.servers.length}
+          <Server />
+          Servers <span className="muted">({s.servers.length})</span>
           <button
             type="button"
+            hidden={locked("count")}
             disabled={locked("count") || s.servers.length >= 6}
             onClick={() => {
               let n = 1;
@@ -144,10 +183,17 @@ export function Editor({
             <Plus /> Add
           </button>
         </h3>
-        <div className="tabs wrap">
+        <div
+          className="segmented wrap"
+          role="group"
+          aria-label="Server settings"
+        >
           {s.servers.map((n, j) => (
             <button
               key={n.id}
+              ref={(el) => {
+                tabs.current[j] = el;
+              }}
               type="button"
               aria-pressed={i === j}
               onClick={() => select(j)}
@@ -157,7 +203,7 @@ export function Editor({
           ))}
         </div>
         {(["serviceMs", "capacity", "weight"] as const).map((k, j) => (
-          <div key={k}>
+          <div key={k} hidden={locked(k)}>
             {number(
               ["Service time (ms)", "Queue capacity", "Routing weight"][j],
               node[k],
@@ -174,14 +220,23 @@ export function Editor({
             )}
           </div>
         ))}
+        {allowed && (
+          <p className="muted">
+            {node.serviceMs} ms service · {node.capacity} waiting slots · weight{" "}
+            {node.weight}
+          </p>
+        )}
         <small>
-          Weights apply to weighted RR only. Capacity excludes the active
-          worker.
+          Queue capacity excludes the active request. Weights apply only to
+          weighted RR.
         </small>
         <button
           type="button"
           className="remove"
-          disabled={locked("count") || s.servers.length === 1}
+          hidden={locked("count")}
+          disabled={
+            locked("count") || s.servers.length === 1 || (!!allowed && i === 0)
+          }
           onClick={() => {
             select(0);
             edit({ ...s, servers: s.servers.filter((_, a) => i !== a) });

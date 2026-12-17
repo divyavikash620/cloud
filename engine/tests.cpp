@@ -61,6 +61,38 @@ int main() {
     } catch (const std::invalid_argument &) {
     }
   }
+  for (auto bad : {Json{{"id", 42}}, Json{{"id", ""}}, Json{{"serviceMs", 0}},
+                   Json{{"serviceMs", 1.5}}, Json{{"capacity", 501}},
+                   Json{{"weight", UINT64_MAX}}, Json{{"weight", true}},
+                   Json{{"extra", 1}}}) {
+    auto copy = j;
+    copy["servers"][0].update(bad);
+    try {
+      Scenario::parse(copy);
+      return 1;
+    } catch (const std::invalid_argument &) {
+    }
+  }
+  auto duplicate = j;
+  duplicate["servers"].push_back(j["servers"][0]);
+  try {
+    Scenario::parse(duplicate);
+    return 1;
+  } catch (const std::invalid_argument &) {
+  }
+  auto max = j;
+  max["servers"][0].update(Json{{"serviceMs", 60000}, {"capacity", 500}});
+  max["arrivals"] = std::vector<int>(500, 30000000);
+  auto full = SimulationEngine{}.run(Scenario::parse(max));
+  CHECK(full["events"].size() == 2499 &&
+        full["metrics"]["durationMs"] == 60000000);
+  CHECK(full["metrics"]["avgLatencyMs"] == 15030000);
+  max["arrivals"].push_back(30000000);
+  try {
+    Scenario::parse(max);
+    return 1;
+  } catch (const std::invalid_argument &) {
+  }
   j.erase("arrivals");
   j["traffic"] = {{"count", 40}, {"intervalMs", 10}};
   j["servers"].push_back(
