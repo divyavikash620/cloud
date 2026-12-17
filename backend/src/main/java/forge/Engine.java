@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 @Component
 class Engine {
 
+  static final String VERSION = "0.3.0";
   private final String path;
   private final Processes processes;
   private final ObjectMapper json;
@@ -34,7 +35,10 @@ class Engine {
     try {
       byte[] bytes = json.writeValueAsBytes(scenario);
       if (bytes.length > 32768) throw new Failure(413, "Scenario too large");
-      var result = processes.run(List.of(path), bytes, 5);
+      var result =
+        scenario.path("version").asInt() == 2
+          ? processes.runIncident(path, bytes)
+          : processes.run(List.of(path), bytes, 5);
       JsonNode data = json.readTree(result.out());
       if (result.exit() == 2 && data.has("message")) throw new Failure(
         400,
@@ -42,14 +46,14 @@ class Engine {
       );
       if (
         result.exit() != 0 ||
-        !"0.2.0".equals(data.path("engineVersion").asText()) ||
+        !VERSION.equals(data.path("engineVersion").asText()) ||
         !TraceAudit.matches(scenario, data)
       ) throw new IOException();
       return data;
     } catch (IOException e) {
       throw new Failure(
         502,
-        "Invalid engine response. Rebuild CloudForge engine 0.2.0."
+        "Invalid engine response. Rebuild CloudForge engine 0.3.0."
       );
     } finally {
       slots.release();

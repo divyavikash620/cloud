@@ -23,6 +23,19 @@ class Processes {
   }
 
   Output run(List<String> command, byte[] input, int seconds) {
+    return run(command, input, seconds, 524289);
+  }
+
+  Output runIncident(String engine, byte[] input) {
+    return run(List.of(engine), input, 5, 1572865);
+  }
+
+  private Output run(
+    List<String> command,
+    byte[] input,
+    int seconds,
+    int stdoutLimit
+  ) {
     ProcessBuilder builder = new ProcessBuilder(command);
     builder
       .environment()
@@ -40,7 +53,7 @@ class Processes {
       );
     }
     try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
-      var out = threads.submit(() -> read(p.getInputStream(), 524289));
+      var out = threads.submit(() -> read(p.getInputStream(), stdoutLimit));
       var err = threads.submit(() -> read(p.getErrorStream(), 65536));
       var writer = threads.submit(() -> {
         try (var in = p.getOutputStream()) {

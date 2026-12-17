@@ -35,6 +35,11 @@ class FilesStore implements Store {
     return dir.resolve(name + ".json");
   }
 
+  // Extra room for the incident trace, scenario and envelope only on run records.
+  private int limit(String name) {
+    return name.startsWith("run-") ? 1638400 : 600000;
+  }
+
   public synchronized JsonNode read(String name) throws IOException {
     Path path = file(name);
     if (
@@ -43,7 +48,7 @@ class FilesStore implements Store {
     try {
       if (
         Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) &&
-        Files.size(path) <= 600000
+        Files.size(path) <= limit(name)
       ) {
         var record = json.readTree(path.toFile());
         if (
@@ -65,7 +70,7 @@ class FilesStore implements Store {
     throws IOException {
     var target = file(name);
     byte[] bytes = json.writeValueAsBytes(Map.of("version", 1, "data", data));
-    if (bytes.length > 600000) throw new Failure(413, "Record too large");
+    if (bytes.length > limit(name)) throw new Failure(413, "Record too large");
     Path tmp = Files.createTempFile(dir, "write-", ".tmp");
     try {
       Files.write(tmp, bytes);

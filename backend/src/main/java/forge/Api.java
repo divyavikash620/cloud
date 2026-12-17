@@ -38,9 +38,12 @@ class Api {
 
   @GetMapping("/capabilities")
   Object capabilities() {
+    var problem = engine.problem();
     return Map.of(
       "engineError",
-      engine.problem(),
+      problem,
+      "engineVersion",
+      problem.isBlank() ? Engine.VERSION : "",
       "dockerError",
       docker.problem()
     );
@@ -49,7 +52,7 @@ class Api {
   @GetMapping("/scenarios")
   Object scenarios() throws IOException {
     var list = new LinkedHashMap<String, JsonNode>();
-    for (String name : List.of("unequal", "burst"))
+    for (String name : List.of("unequal", "burst", "incident", "crash"))
       list.put(
         name,
         json.readTree(Path.of("../scenarios/" + name + ".json").toFile())
