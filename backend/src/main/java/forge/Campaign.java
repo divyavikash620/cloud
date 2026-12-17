@@ -12,11 +12,13 @@ import org.springframework.web.bind.annotation.*;
 class Campaign {
 
   private final Store store;
+  private final Labs labs;
   private final JsonNode campaign;
   private final ObjectMapper json;
 
-  Campaign(Store store, ObjectMapper json) throws IOException {
+  Campaign(Store store, ObjectMapper json, Labs labs) throws IOException {
     this.store = store;
+    this.labs = labs;
     this.json = json;
     campaign = json.readTree(
       Path.of("../campaigns/fundamentals.json").toFile()
@@ -31,7 +33,13 @@ class Campaign {
   @GetMapping("/progress")
   synchronized ObjectNode progress() throws IOException {
     var data = store.read("progress");
-    return data.isMissingNode() ? json.createObjectNode() : (ObjectNode) data;
+    if (data.isMissingNode()) return json.createObjectNode();
+    for (var value : data)
+      if (!value.isBoolean()) throw new Failure(
+        500,
+        "Invalid progress.json. Restore a backup or reset campaign progress."
+      );
+    return (ObjectNode) data;
   }
 
   @DeleteMapping("/progress")
@@ -54,17 +62,17 @@ class Campaign {
           "Complete earlier levels first"
         );
       if (level.path("conditions").has("labRecovered")) {
-        var session = store.read("lab-" + input.path("session").asText());
+        var session = labs.get(input.path("session").asText());
         if (
-          !session.path("recovered").asBoolean() ||
-          !level.path("lab").equals(session.path("lab"))
+          !"READY".equals(session.state) ||
+          !session.recovered ||
+          !session.failedOver ||
+          !session.sawA ||
+          !session.sawB ||
+          !session.lab.equals(level.path("lab").asText())
         ) throw new Failure(422, "Finish the recovery sequence first");
       } else {
-        var record = store.read("run-" + input.path("run").asText());
-        if (record.isMissingNode()) throw new Failure(
-          404,
-          "Run the challenge first"
-        );
+        var record = History.find(store, input.path("run").asText());
         check(level, record.get("scenario"), record.at("/result/metrics"));
       }
       progress.put(id, true);
@@ -104,8 +112,7 @@ class Campaign {
       "Use only permitted changes from the starting scenario"
     );
     var conditions = level.get("conditions");
-    for (var it = conditions.fields(); it.hasNext(); ) {
-      var entry = it.next();
+    for (var entry : conditions.properties()) {
       int v = entry.getValue().asInt();
       boolean passed = switch (entry.getKey()) {
         case "policy" -> entry.getValue().equals(s.get("policy"));

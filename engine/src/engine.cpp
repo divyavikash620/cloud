@@ -9,7 +9,11 @@ void require(bool condition, const std::string &reason) {
     throw std::invalid_argument(reason);
 }
 int number(const Json &n, int min, int max, const char *field) {
-  require(n.is_number_integer() && n >= min && n <= max,
+  require(n.is_number_integer() &&
+              (n.is_number_unsigned()
+                   ? n.get<uint64_t>() <= static_cast<uint64_t>(max)
+                   : n.get<int64_t>() <= max) &&
+              n.get<int64_t>() >= min,
           std::string(field) + " must be an integer in " + std::to_string(min) +
               ".." + std::to_string(max));
   return n.get<int>();
@@ -17,6 +21,8 @@ int number(const Json &n, int min, int max, const char *field) {
 } // namespace
 Scenario Scenario::parse(const Json &j) {
   require(j.is_object() && j.size() == 4 && j.contains("version") &&
+              j.contains("policy") && j.contains("servers") &&
+              (j.contains("traffic") != j.contains("arrivals")) &&
               number(j.at("version"), 1, 1, "version") == 1,
           "Expected version, policy, servers and one workload");
   Scenario s;
@@ -28,7 +34,9 @@ Scenario Scenario::parse(const Json &j) {
   require(nodes.is_array() && nodes.size() >= 1 && nodes.size() <= 6,
           "Supply 1..6 servers");
   for (auto &node : nodes) {
-    require(node.is_object() && node.size() == 4,
+    require(node.is_object() && node.size() == 4 && node.contains("id") &&
+                node.at("id").is_string() && node.contains("serviceMs") &&
+                node.contains("capacity") && node.contains("weight"),
             "Expected id, serviceMs, capacity and weight");
     auto id = node.at("id").get<std::string>();
     require(id.size() <= 24 &&
@@ -43,7 +51,9 @@ Scenario Scenario::parse(const Json &j) {
   }
   if (j.contains("traffic")) {
     auto &t = j.at("traffic");
-    require(t.is_object() && t.size() == 2, "Expected count and intervalMs");
+    require(t.is_object() && t.size() == 2 && t.contains("count") &&
+                t.contains("intervalMs"),
+            "Expected count and intervalMs");
     int count = number(t.at("count"), 0, 500, "count"),
         interval = number(t.at("intervalMs"), 0, 60000, "intervalMs");
     for (int i = 0; i < count; i++)
@@ -52,9 +62,13 @@ Scenario Scenario::parse(const Json &j) {
     auto &a = j.at("arrivals");
     require(a.is_array() && a.size() <= 500,
             "Supply at most 500 ordered arrivals");
-    for (auto &x : a)
-      s.arrivals.push_back(number(x, s.arrivals.empty() ? 0 : s.arrivals.back(),
-                                  30000000, "arrival"));
+    for (const auto &x : a) {
+      int time = number(x, 0, 30000000, "arrival (ms)");
+      require(s.arrivals.empty() || time >= s.arrivals.back(),
+              "Arrival times must be in nondecreasing order. Check request " +
+                  std::to_string(s.arrivals.size() + 1));
+      s.arrivals.push_back(time);
+    }
   }
   return s;
 }
@@ -86,8 +100,13 @@ void TraceRecorder::add(int time, const char *type, Request r,
 }
 Json MetricsCollector::result(const Scenario &s, int end) {
   Json nodes = Json::array();
-  int rejected = 0, queued = 0, processing = 0, peak = 0;
+  int completed = 0, rejected = 0, queued = 0, processing = 0, peak = 0;
   for (auto &n : s.servers) {
+    if (n.assigned != n.completed + n.rejected || n.processing ||
+        !n.waiting.empty() || n.busy != n.completed * n.service ||
+        n.busy > end || n.peak > n.capacity)
+      throw std::logic_error("Server accounting failure: " + n.id);
+    completed += n.completed;
     rejected += n.rejected;
     queued += n.waiting.size();
     processing += n.processing;
@@ -103,7 +122,8 @@ Json MetricsCollector::result(const Scenario &s, int end) {
   }
   std::sort(latency.begin(), latency.end());
   int count = latency.size();
-  if (count + rejected + queued + processing != (int)s.arrivals.size())
+  if (completed != count ||
+      count + rejected + queued + processing != (int)s.arrivals.size())
     throw std::logic_error("Conservation failure");
   return {
       {"arrived", s.arrivals.size()},
@@ -121,6 +141,23 @@ Json MetricsCollector::result(const Scenario &s, int end) {
       {"p95Ms", count ? Json(latency[(95 * count - 1) / 100]) : Json(nullptr)}};
 }
 Json SimulationEngine::run(Scenario s) const {
+  // The public library entry point can also receive a hand-built Scenario.
+  require(!s.servers.empty() && s.servers.size() <= 6 &&
+              s.arrivals.size() <= 500 &&
+              std::is_sorted(s.arrivals.begin(), s.arrivals.end()) &&
+              (s.arrivals.empty() ||
+               (s.arrivals.front() >= 0 && s.arrivals.back() <= 30000000)),
+          "Invalid workload or topology");
+  std::set<std::string> ids;
+  for (const auto &n : s.servers)
+    require(n.service >= 1 && n.service <= 60000 && n.capacity >= 0 &&
+                n.capacity <= 500 && n.weight >= 1 && n.weight <= 100 &&
+                n.id.size() <= 24 &&
+                std::regex_match(n.id, std::regex("[a-zA-Z0-9_-]+")) &&
+                ids.insert(n.id).second && !n.processing && n.waiting.empty() &&
+                !n.assigned && !n.completed && !n.rejected && !n.busy &&
+                !n.peak,
+            "Expected valid, idle servers with unique IDs");
   auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
   SimulationClock clock;
   EventScheduler future;
@@ -135,6 +172,8 @@ Json SimulationEngine::run(Scenario s) const {
   }
   auto start = [&](int i, Request r) {
     auto &n = s.servers[i];
+    if (n.processing || clock.now < r.arrival)
+      throw std::logic_error("Invalid service start");
     n.processing = true;
     trace.add(clock.now, "SERVICE_STARTED", r, &n);
     future.push({clock.now + n.service, i, serial++, r});
@@ -144,9 +183,13 @@ Json SimulationEngine::run(Scenario s) const {
       throw std::runtime_error("Simulation timeout");
     auto [time, i, order, r] = future.top();
     future.pop();
+    if (time < clock.now)
+      throw std::logic_error("Clock moved backwards");
     clock.now = time;
     if (i >= 0) {
       auto &n = s.servers[i];
+      if (!n.processing)
+        throw std::logic_error("Completion without active worker");
       n.processing = false;
       ++n.completed;
       n.busy += n.service;
@@ -176,7 +219,7 @@ Json SimulationEngine::run(Scenario s) const {
     }
   }
   return {{"version", 1},
-          {"engineVersion", "0.1.0"},
+          {"engineVersion", "0.2.0"},
           {"metrics", metrics.result(s, clock.now)},
           {"events", std::move(trace.events)}};
 }

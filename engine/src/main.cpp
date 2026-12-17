@@ -10,6 +10,8 @@ int main() {
     while (std::cin.get(c)) {
       if (data.size() >= 32768)
         throw std::invalid_argument("Scenario exceeds 32 KiB");
+      if (c == '\0')
+        throw std::invalid_argument("Unexpected NUL byte");
       data += c;
     }
     std::vector<std::set<std::string>> keys;

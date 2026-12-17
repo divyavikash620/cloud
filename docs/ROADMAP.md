@@ -1,23 +1,21 @@
-# CloudForge 0.1 implementation checklist
+# CloudForge v0.2
 
-- [x] A. Discrete-event core, versioned CLI, RR and smooth WRR, metrics, repeatability and CTest
-- [x] B. Supervised process, local API, scenario editor, SVG replay, comparison, history and browser smoke test
-- [x] C. Data-driven Cloud Fundamentals, outcome validation and persistent checkpoints
-- [x] D. Optional Docker detection, two reviewed labs, failure, recovery and cleanup
-- [x] E. Practical checkpoint, acceptance tests, CI and operator documentation
+## Reliability changes
 
-## Verified baseline and limits
+- Native scenario parsing and library checks reject invalid input. Fixed-seed tests compare both policies against an independent finish-time model. The API verifies event transitions and metric conservation.
+- The workspace separates the draft, replay and final metrics. History skips broken experiments and explains missing selections. Corrupt progress can be reset independently.
+- CloudLab checks local Docker capabilities, verifies current container state and the published port, and records only the identity needed for recovery. Removal checks for leftover project resources.
+- The [test guide](TESTING.md) covers the native engine, Java service and browser with optional real Docker. The [operator guide](CLOUDLAB.md) describes recovery.
 
-Linux x86-64, GCC 14, CMake 3.31.6, JDK 21, Maven 3.9.11, Node 24, Chromium, rootless Docker 29 and Compose 2.40. CTest, Java integration and browser tests ran locally with the Docker opt-in. The workflow is configured. Hosted CI, Windows and macOS have not been verified.
+## Known limits
 
-- One fixed topology, 1–6 workers, 500 requests, 2500 events, explicit or constant arrivals. No service concurrency within a worker.
-- Final metrics stay fixed during replay. The stream shows the latest 100 applied events. Seek earlier to inspect older entries. Full bounded trace retained.
-- The 20 most recent runs include their scenarios. No separate named scenario library. One writer, one active lab, no multi-user isolation.
-- Only the local default Docker endpoint is supported. Slow pulls can time out. A crash may require manual project cleanup. A daemon probe does not guarantee resource limits are enforced.
-- Challenge validation checks outcomes. It cannot prove that a learner read the trace or understood the explanation.
+- One fixed topology, 1–6 workers, 500 requests and 2500 events. Each worker serves one request at a time. The simulator has no networking, failures or concurrent service within a worker.
+- The event list shows the latest 100 applied events. Seek earlier to inspect older entries. The full bounded trace stays available. Simulated metrics cannot predict real HTTP timing.
+- Each comparison consumes two of the 20 local history slots. Skipped records still count toward retention. There is no automatic backup or power-loss guarantee. Use one application process per data directory.
+- Labs support one project at a time on the local default Docker endpoint. Status can change between inspections. Port reachability cannot guarantee a successful HTTP response. Slow image pulls, daemon restarts or lost metadata may require manual cleanup.
+- Challenge validation checks saved outcomes. The trusted local owner can edit these files. CloudForge is for single-user learning on loopback.
+- Local verification used Linux x86-64, JDK 21, Node 24, Chromium and Docker with Compose. Windows with Docker Desktop, macOS and hosted CI still need direct verification.
 
-## Next milestone
+## Recommended v0.3 milestone
 
-- [ ] Harden this slice before expanding scope. Exercise Windows through WSL, macOS and Linux in CI. Test restart recovery and daemon interruption automatically, including abandoned projects.
-- [ ] Add randomized conservation and trace-prefix tests against a small independent reference model. Include regressions for the largest allowed workload.
-- [ ] Test keyboard and screen-reader use with learners. Improve overload diagnostics and support exporting a reproducible experiment bundle.
+Make release verification repeatable across Linux and WSL 2. Run the documented setup on a clean Ubuntu distribution with Docker Desktop and repeat the same acceptance suite on Linux CI. Exercise abrupt Java termination, daemon loss during start and cleanup, and recovery with an unrelated Compose project present. Record environment versions, failures and resource checks. Finish with keyboard and screen-reader review of the simulator and recovery messages.

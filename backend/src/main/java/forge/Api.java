@@ -72,56 +72,23 @@ class Api {
   @PostMapping("/simulations")
   Object run(@RequestBody JsonNode scenario) throws IOException {
     var result = engine.execute(scenario);
-    String id = System.currentTimeMillis() + "-" + UUID.randomUUID();
-    ObjectNode record = json.createObjectNode().put("id", id);
+    ObjectNode record = json.createObjectNode();
     record.set("scenario", scenario);
     record.set("result", result);
-    synchronized (store) {
-      store.write("run-" + id, record);
-      for (String key : store.keys("run-").stream().skip(20).toList())
-        store.remove(key);
-    }
+    History.save(store, record);
     return record;
-  }
-
-  private JsonNode record(String key) throws IOException {
-    var value = store.read(key);
-    if (
-      !value.isMissingNode() &&
-      (!key.equals("run-" + value.path("id").asText()) ||
-        !Engine.compatible(value.path("scenario"), value.path("result")))
-    ) throw new Failure(
-      500,
-      "Incompatible experiment " + key + ".json. Move this file aside."
-    );
-    return value;
   }
 
   @GetMapping("/simulations/{id}")
   JsonNode find(@PathVariable String id) throws IOException {
-    var record = record("run-" + id);
-    if (record.isMissingNode()) throw new Failure(
-      404,
-      "Experiment expired or unknown"
-    );
-    return record;
+    return History.find(store, id);
   }
 
   @GetMapping("/simulations")
-  Object history() throws IOException {
-    var list = json.createArrayNode();
-    synchronized (store) {
-      for (String key : store.keys("run-")) {
-        var r = record(key);
-        list.add(
-          json
-            .createObjectNode()
-            .put("id", r.path("id").asText())
-            .put("policy", r.at("/scenario/policy").asText())
-            .set("summary", r.path("result").path("metrics"))
-        );
-      }
-    }
-    return list;
+  Object history(jakarta.servlet.http.HttpServletResponse response)
+    throws IOException {
+    var listing = History.list(store, json);
+    response.setIntHeader("X-CloudForge-Skipped", listing.skipped());
+    return listing.rows();
   }
 }

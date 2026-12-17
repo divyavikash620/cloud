@@ -1,21 +1,65 @@
-# CloudForge 0.1
+# CloudForge 0.2
 
 A local learning workspace for request queues and load balancing. Compare two routing algorithms on the same traffic, replay the native event trace, then stop and recover a real Nginx upstream. No accounts, database or cloud credentials.
 
+## What changed in v0.2
+
+- C++ validates workloads and checks queue and timing invariants. Java verifies the trace and recomputes metrics before saving or restoring an experiment.
+- Replay supports forward and backward seeking, event selection, reset, playback speed, zoom and fullscreen. The responsive workspace includes light and dark themes and keyboard controls.
+- History keeps 20 local records. A damaged file produces a warning while other runs remain available. Valid v0.1 traces are still readable.
+- CloudLab checks the actual containers and loopback port, shows the last check time, handles interrupted sessions and verifies project cleanup. Docker is optional for the simulator and first five challenges.
+
 ## Run locally
 
-Use a trusted checkout on a single-user machine. Requires a C++20 compiler, Make, CMake 3.22+, a JDK 21, Maven 3.9+, Node 22.12+ or 24 and npm. The first build downloads a checksum-pinned nlohmann/json 3.12.0 header, Maven dependencies and locked npm packages. Docker is optional until the practical checkpoint.
+Use a trusted checkout on a single-user machine. Install a C++20 compiler, Make, CMake 3.22+, JDK 21, Maven (3.9 recommended), Node 22.12+ or 24 and npm. The first build requires network access to fetch a checksum-pinned nlohmann/json 3.12.0 header, Maven dependencies and locked npm packages.
 
-On Ubuntu 24.04, install build tools with `sudo apt-get update && sudo apt-get install -y build-essential cmake openjdk-21-jdk maven curl`. Install Node 24 with npm from nodejs.org or your Node version manager. From the repository root:
+### Windows with WSL 2 and Ubuntu 24.04
+
+In an administrator PowerShell window on a new installation, run the following. Restart Windows if prompted and finish Ubuntu's first launch. For an existing Ubuntu installation, check its name and version with the last command.
+
+```powershell
+wsl --install -d Ubuntu-24.04
+wsl --update
+wsl --list --verbose
+```
+
+The Ubuntu entry should show version 2. To convert a version 1 installation, run `wsl --set-version Ubuntu-24.04 2` using the exact distribution name. Keep the checkout under your Linux home directory for file permissions and build speed. Run the remaining commands inside Ubuntu. These setup steps also apply to native Ubuntu 24.04.
+
+```bash
+sudo apt-get update
+sudo apt-get install -y git ca-certificates curl build-essential cmake openjdk-21-jdk maven
+# Skip cloning nvm if it is already installed.
+export NVM_DIR="$HOME/.nvm"
+git clone --depth 1 --branch v0.40.3 https://github.com/nvm-sh/nvm.git "$NVM_DIR"
+source "$NVM_DIR/nvm.sh"
+nvm install 24
+nvm use 24
+java -version
+mvn -version
+node --version
+```
+
+Verify that Maven reports Java 21. In new shells run `source "$HOME/.nvm/nvm.sh"` before using Node, or add that line to your shell profile.
+
+For labs, start Docker Desktop on Windows, select the WSL 2 backend and Linux containers, then enable your Ubuntu distribution under **Settings → Resources → WSL integration**. Apply the changes and reopen Ubuntu. Verify both commands as your ordinary Linux user.
+
+```bash
+docker --context default version --format '{{.Server.Os}} {{.Server.Version}}'
+docker --context default compose version --short
+```
+
+Expect `linux` and a server version, plus Compose 2.20 or newer. See [CloudLab troubleshooting](docs/CLOUDLAB.md) if either command fails.
+
+### Build and start
+
+From the root of the checkout containing v0.2, run the following. Build the UI before starting Spring so it finds the welcome page.
 
 ```bash
 bash scripts/build.sh
 bash scripts/start.sh
 ```
 
-Open **http://127.0.0.1:8080/** locally. Stop with Ctrl+C after removing any labs. Build the UI before starting Spring so it finds the welcome page. Use `cd frontend && npm run dev` in another terminal to rebuild on edits, then refresh. The browser and API use the same origin.
-
-On Windows use WSL2 with Ubuntu 24.04 and the same commands. Keep the checkout in the Linux filesystem. For the optional labs, enable Docker Desktop's WSL integration and verify the default socket from inside WSL. Native multi-config CMake builds can use a different executable path. Set CLOUDFORGE_ENGINE to its absolute path. Linux is the tested platform.
+Open **http://127.0.0.1:8080/** in your browser. Use **Stop & remove** for any active lab before stopping Java with Ctrl+C. To develop the frontend, run `cd frontend && npm run dev` in another terminal and refresh after each rebuild. The browser and API use the same origin.
 
 ### Individual builds
 
@@ -26,12 +70,22 @@ engine/build/cloudforge < scenarios/unequal.json
 (cd backend && TEST_NATIVE=1 mvn package)
 ```
 
-Without TEST_NATIVE the Java suite can run independently. Backend commands must run in backend/ because file and executable defaults are relative. Set CLOUDFORGE_DATA to an absolute writable directory to override backend/.cloudforge. Use a fresh directory for integration tests. To run without Docker probes, from backend/ run `java -Dcloudforge.disableDocker=true -jar target/cloudforge-0.1.0.jar`.
+Without TEST_NATIVE the Java suite can run independently. Backend commands must run in backend/ because file and executable defaults are relative. Set CLOUDFORGE_DATA to an absolute writable directory to override backend/.cloudforge. Use a fresh directory for integration tests. To run without Docker probes, from backend/ run `java -Dcloudforge.disableDocker=true -jar target/cloudforge-0.2.0.jar`.
+
+### Recovery tips
+
+| Symptom | What to check |
+| --- | --- |
+| Engine offline or invalid response | Rebuild with `bash scripts/native.sh`. If set, `CLOUDFORGE_ENGINE` must point to an executable v0.2.0 CLI. Restart Java and reload. |
+| Missing UI or rejected local request | Build from the repository root, start with the script and reload the loopback URL after any Java restart. Port 8080 must be free. |
+| Request timed out | Check the Spring log and refresh History or CloudLab before retrying. An operation may finish after the browser stops waiting. |
+| Skipped experiment or corrupt progress | Stop Java and back up the data directory. Restore the affected JSON file or move it aside. Resetting progress clears completed levels. Follow the [lab recovery guide](docs/CLOUDLAB.md) before changing any lab records. |
+| Storage error | Check directory ownership, free space and atomic rename support. Use a local filesystem and a separate data directory for each process. |
 
 ### First experiment
 
 1. Playground loads a native sample without saving it. Under Unequal machines choose Compare. With 24 arrivals the slower server rejects three under round robin. Smooth weighted routing finishes all 24.
-2. Select either comparison row. Reset playback, step through a routed request and inspect the server queue. Run metrics describe the full experiment. The canvas follows the playhead. History restores saved inputs and results.
+2. Select either comparison row. Reset playback, step through a routed request and inspect the server queue. Select an event to seek. Editing the draft leaves the recording intact until you run again. Run metrics describe the full experiment. The canvas follows the playhead. History restores saved inputs and results.
 3. Campaigns guides you through Cloud Fundamentals. Validate each run. The last level requires real Docker. See [lab requirements and recovery](docs/CLOUDLAB.md) before starting it.
 
 ## Repository guide

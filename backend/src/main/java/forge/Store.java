@@ -37,12 +37,19 @@ class FilesStore implements Store {
 
   public synchronized JsonNode read(String name) throws IOException {
     Path path = file(name);
-    if (!Files.exists(path)) return MissingNode.getInstance();
+    if (
+      Files.notExists(path, LinkOption.NOFOLLOW_LINKS)
+    ) return MissingNode.getInstance();
     try {
-      if (Files.size(path) <= 600000) {
+      if (
+        Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) &&
+        Files.size(path) <= 600000
+      ) {
         var record = json.readTree(path.toFile());
         if (
-          record.path("version").asInt() == 1 && record.path("data").isObject()
+          record.path("version").isInt() &&
+          record.get("version").intValue() == 1 &&
+          record.path("data").isObject()
         ) return record.get("data");
       }
     } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {}
@@ -76,6 +83,7 @@ class FilesStore implements Store {
   public synchronized List<String> keys(String prefix) throws IOException {
     try (var files = Files.list(dir)) {
       return files
+        .filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS))
         .map(p -> p.getFileName().toString())
         .filter(n -> n.startsWith(prefix) && n.endsWith(".json"))
         .map(n -> n.substring(0, n.length() - 5))

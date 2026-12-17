@@ -18,7 +18,7 @@ export interface Step {
   type: string;
   request: number;
   server: string | null;
-  payload: { queueDepth: number };
+  payload: { queueDepth: number | null; arrivalMs: number };
 }
 export interface Metrics {
   arrived: number;
@@ -51,17 +51,72 @@ export async function api<T>(
   path: string,
   body?: unknown,
   method = body ? "POST" : "GET",
+  onHeaders?: (headers: Headers) => void,
 ): Promise<T> {
-  const response = await fetch("/api/v1/" + path, {
-    method,
-    headers: { "Content-Type": "application/json", "X-Forge-Token": token },
-    body: JSON.stringify(body),
-  });
-  const data = await response.json();
+  let response: Response, data;
+  try {
+    response = await fetch("/api/v1/" + path, {
+      method,
+      headers: { "Content-Type": "application/json", "X-Forge-Token": token },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(16000),
+    });
+    data = await response.json();
+  } catch (e) {
+    if (e instanceof SyntaxError)
+      throw Error(
+        "The local API returned unreadable data. Check the Spring Boot log and reload.",
+      );
+    const reason =
+      e instanceof DOMException && e.name === "TimeoutError"
+        ? "Local request timed out."
+        : "Cannot reach CloudForge.";
+    throw Error(
+      reason + " Check the local server and refresh before retrying.",
+    );
+  }
   if (!response.ok)
-    throw Error(data.message || data.error || response.statusText);
+    throw Error(
+      data?.message ||
+        data?.error ||
+        "Request failed (HTTP " + response.status + ")",
+    );
   if (path === "health") token = data.token;
+  onHeaders?.(response.headers);
   return data;
+}
+export function message(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+export function draftError(s: Scenario) {
+  const integer = (n: number, min: number, max: number) =>
+    Number.isInteger(n) && n >= min && n <= max;
+  if (
+    s.traffic &&
+    (!integer(s.traffic.count, 0, 500) ||
+      !integer(s.traffic.intervalMs, 0, 60000))
+  )
+    return "Use 0–500 requests and a whole interval from 0 to 60000 ms.";
+  for (const node of s.servers) {
+    if (!integer(node.serviceMs, 1, 60000))
+      return node.id + " needs an integer service time of 1–60000 ms.";
+    if (!integer(node.capacity, 0, 500))
+      return node.id + " needs an integer queue capacity of 0–500.";
+    if (!integer(node.weight, 1, 100))
+      return node.id + " needs an integer routing weight of 1–100.";
+  }
+  if (s.arrivals) {
+    if (s.arrivals.length > 500) return "Enter at most 500 arrival times.";
+    const invalid = s.arrivals.findIndex(
+      (n, i, a) => !integer(n, i ? a[i - 1] : 0, 30000000),
+    );
+    if (invalid !== -1)
+      return (
+        "Check arrival " +
+        (invalid + 1) +
+        ". Enter ordered whole milliseconds from 0 to 30000000, separated by commas."
+      );
+  }
 }
 export const policies = { roundRobin: "Round robin", weighted: "Weighted RR" };
 export function replay(s: Scenario, events: Step[], index: number) {
@@ -74,11 +129,12 @@ export function replay(s: Scenario, events: Step[], index: number) {
     rejected: 0,
   }));
   let arrived = 0;
-  for (const e of events.slice(0, index)) {
+  const end = Math.max(0, Math.min(events.length, Math.floor(index)));
+  for (const e of events.slice(0, end)) {
     if (e.type === "REQUEST_ARRIVED") arrived++;
     const node = nodes.find((n) => n.id === e.server);
     if (!node) continue;
-    node.queue = e.payload.queueDepth;
+    node.queue = e.payload.queueDepth ?? 0;
     switch (e.type) {
       case "REQUEST_ROUTED":
         node.assigned++;

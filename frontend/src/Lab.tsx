@@ -1,10 +1,27 @@
+import { Hardware } from "./Hardware";
+import {
+  Circle,
+  CircleCheck,
+  Container,
+  FlaskConical,
+  LoaderCircle,
+  RefreshCw,
+  RotateCcw,
+  Send,
+  Square,
+  Play,
+  Trash2,
+  Activity,
+} from "lucide-react";
 import { useEffect, useState } from "react";
-import { api } from "./model";
-import type { Level } from "./Campaign";
+import { api, message, type Capabilities } from "./model";
+import { Objective, type Level } from "./Campaign";
 type Session = {
   id: string;
   lab: string;
   state: string;
+  operation?: string;
+  checkedAt: number;
   containers: string;
   error: string;
   stopped: boolean;
@@ -29,7 +46,7 @@ const labs = [
   },
 ];
 export function Lab({
-  problem,
+  problem: initialProblem,
   level,
   validate,
   completed,
@@ -39,41 +56,81 @@ export function Lab({
   validate: (data: object) => Promise<void>;
   completed: boolean;
 }) {
-  const [session, set] = useState<Session | null>(),
-    [error, report] = useState(""),
-    [count, amount] = useState(6),
-    [busy, wait] = useState(false);
+  const [pending, operation] = useState("");
+  const [revision, retry] = useState(0);
+  const [problem, setProblem] = useState(initialProblem);
+  const [checking, check] = useState(true);
+  const [session, set] = useState<Session | null>();
+  const [error, report] = useState("");
+  const [count, amount] = useState(6);
+  const [busy, wait] = useState(false);
+  const working =
+    session && ["STARTING", "WORKING", "REMOVING"].includes(session.state);
+  const ready =
+    !problem && session && ["READY", "DEGRADED"].includes(session.state);
+  function recheck() {
+    report("");
+    check(true);
+    set(undefined);
+    retry((x) => x + 1);
+  }
   useEffect(() => {
     let active = true;
-    api<{ session: Session | null }>("labs")
-      .then((data) => {
-        if (active) set(data.session);
+    Promise.all([
+      api<Capabilities>("capabilities"),
+      api<{ session: Session | null }>("labs"),
+    ])
+      .then(([caps, data]) => {
+        if (!active) return;
+        setProblem(caps.dockerError);
+        set(data.session);
       })
-      .catch((e) => report(String(e)));
+      .catch((e) => {
+        if (active) report(message(e));
+      })
+      .finally(() => {
+        if (active) check(false);
+      });
     return () => {
       active = false;
     };
-  }, []);
-  const working =
-    session && ["STARTING", "WORKING", "REMOVING"].includes(session.state);
+  }, [revision]);
   useEffect(() => {
-    if (!working) return;
+    if (!session || (!working && !ready) || busy || checking || problem) return;
     let active = true;
-    const id = setTimeout(
-      () =>
-        api<Session>("lab-sessions/" + session.id)
-          .then((s) => {
-            if (active) set(s);
-          })
-          .catch((e) => report(String(e))),
-      750,
+    const timer = setTimeout(
+      async () => {
+        try {
+          const next = await api<Session>("lab-sessions/" + session.id);
+          if (active) set(next);
+        } catch (e) {
+          if (active) {
+            set(undefined);
+            report(
+              message(e) +
+                " Session status is unknown. Recheck before sending another action.",
+            );
+          }
+        }
+      },
+      working ? 750 : 4000,
     );
     return () => {
       active = false;
-      clearTimeout(id);
+      clearTimeout(timer);
     };
-  }, [session, working]);
+  }, [session, working, ready, busy, checking, problem]);
+  // Background tabs can throttle timers. Discard an old observation on return.
+  useEffect(() => {
+    if (!ready || busy) return;
+    function visible() {
+      if (!document.hidden) recheck();
+    }
+    document.addEventListener("visibilitychange", visible);
+    return () => document.removeEventListener("visibilitychange", visible);
+  }, [ready, busy]);
   async function action(name: string, lab?: string) {
+    operation(name);
     wait(true);
     report("");
     try {
@@ -91,155 +148,345 @@ export function Lab({
                 })),
         );
     } catch (e) {
-      report(String(e));
+      set(undefined);
+      report(message(e) + " Refresh the session before retrying.");
     } finally {
       wait(false);
     }
   }
   const s = session?.state === "REMOVED" ? null : session;
-  const ready = s && ["READY", "DEGRADED"].includes(s.state);
+  const state =
+    problem && (s?.state === "READY" || s?.state === "DEGRADED")
+      ? "UNKNOWN"
+      : s?.state;
+  const unavailable = !!problem || busy || !!working || checking;
+  const active = labs.find((l) => l.id === s?.lab);
+  const activity: Record<string, string> = {
+    start: "Starting containers",
+    reset: "Recreating project",
+    remove: "Removing project",
+    send: "Sending requests",
+    "stop-b": "Stopping backend B",
+    "start-b": "Starting backend B",
+    status: "Inspecting containers",
+    validate: "Validating recovery",
+  };
   return (
-    <>
+    <div className="page">
       <div className="title">
         <h1>CloudLab</h1>
-        <span className="badge">Real infrastructure</span>
+        <span className="tag">
+          <FlaskConical />
+          Real infrastructure
+        </span>
+        <div className="engine push">
+          <i
+            className={
+              "dot " +
+              (checking || error
+                ? "warning"
+                : problem || session?.state === "ERROR"
+                  ? "danger"
+                  : "success")
+            }
+          />
+          {checking
+            ? "Checking Docker…"
+            : error
+              ? "Status unknown"
+              : problem
+                ? "Docker offline"
+                : session?.state === "ERROR"
+                  ? "Check lab"
+                  : "Docker available"}
+          <button
+            className="icon"
+            title="Recheck Docker and session"
+            disabled={busy || (!!working && !problem) || checking}
+            onClick={recheck}
+          >
+            <RefreshCw />
+          </button>
+        </div>
       </div>
-      <p>
-        Requires a local Docker Engine and Compose v2. Starting a lab can
-        download the pinned Nginx image. Remove the project when finished.
-      </p>
       {problem && (
         <p role="alert">
-          Docker unavailable · {problem} Install Docker Engine with Compose v2,
-          start the default local daemon and refresh.
+          Docker unavailable · {problem} Check the default local daemon and
+          Compose v2.20+, then recheck Docker.
         </p>
       )}
-      {error && <p role="alert">{error} Reload to refresh session state.</p>}
-      {session === undefined && !error && <p>Checking sessions…</p>}
-      {level && (
-        <section className="objective">
-          <h2>{level.title}</h2>
-          <p>{level.objective}</p>
-          {completed && (
-            <p className="passed">Level complete · {level.explanation}</p>
-          )}
-        </section>
+      {error && (
+        <div role="alert">
+          {error}
+          <button onClick={recheck}>Refresh session</button>
+        </div>
+      )}
+      {level && <Objective level={level} done={completed} />}
+      {session === undefined && !error && (
+        <p role="status">Checking local sessions…</p>
       )}
       {session?.state === "REMOVED" && (
-        <p className="passed">Project removed</p>
+        <p className="passed" role="status">
+          Project removed
+        </p>
       )}
-      {!s ? (
-        <div className="levels">
-          {labs
-            .filter((l) => !level || level.lab === l.id)
-            .map((l) => (
-              <section key={l.id}>
-                <h2>{l.name}</h2>
-                <p>{l.description}</p>
-                <button
-                  className="primary"
-                  disabled={!!problem || session === undefined || busy}
-                  onClick={() => action("start", l.id)}
-                >
-                  Start {l.name.toLowerCase()}
-                </button>
-              </section>
-            ))}
-        </div>
-      ) : (
-        <section className="lab">
-          <div className="bar">
-            <h2>{labs.find((l) => l.id === s.lab)?.name}</h2>
-            <span className="badge">{s.state}</span>
-          </div>
-          <p>
-            Project <code>cf-{s.id}</code>
-          </p>
-          {s.error && <p role="alert">{s.error}</p>}
-          <pre>{s.containers || "Awaiting container status"}</pre>
-          <fieldset disabled={busy || !!working || !!problem}>
-            <div className="row wrap">
-              <button onClick={() => action("status")}>Refresh status</button>
-              <button onClick={() => action("reset")}>Reset lab</button>
-              <button onClick={() => action("remove")}>
-                Stop &amp; remove
-              </button>
-            </div>
-            {ready && (
-              <>
-                <div className="row wrap">
-                  <select
-                    aria-label="Request count"
-                    value={count}
-                    onChange={(e) => amount(+e.target.value)}
-                  >
-                    {[1, 2, 4, 6, 10].map((n) => (
-                      <option value={n} key={n}>
-                        {n} GET
-                      </option>
-                    ))}
-                  </select>
-                  <button className="primary" onClick={() => action("send")}>
-                    Send requests
-                  </button>
-                  {s.lab === "balance" && (
+      {session !== undefined &&
+        (!s ? (
+          <div className="lab-picker">
+            {labs
+              .filter((l) => !level || level.lab === l.id)
+              .map((l) => (
+                <section key={l.id}>
+                  <div className="lab-art">
+                    <Hardware kind={l.id === "first" ? "server" : "router"} />
+                  </div>
+                  <div className="lab-info">
+                    <h2>{l.name}</h2>
+                    <p>{l.description}</p>
+                    <small>
+                      <Container />
+                      {l.id === "first" ? "1 container" : "3 containers"} ·
+                      Nginx
+                    </small>
                     <button
-                      onClick={() => action(s.stopped ? "start-b" : "stop-b")}
+                      className="primary"
+                      disabled={unavailable || session === undefined}
+                      onClick={() => action("start", l.id)}
                     >
-                      {s.stopped ? "Restart B" : "Stop B"}
+                      <Play />
+                      Start {l.name.toLowerCase()}
                     </button>
-                  )}
-                </div>
-                {s.lab === "balance" && (
-                  <>
-                    <p>
-                      Observe A and B ({s.sawA && s.sawB ? "done" : "pending"})
-                      → Serve via A with B stopped (
-                      {s.failedOver ? "done" : "pending"}) → Observe B after
-                      restart ({s.recovered ? "done" : "pending"}). Allow two
-                      seconds for Nginx to retry B.
-                    </p>
-                    {level && (
+                  </div>
+                </section>
+              ))}
+          </div>
+        ) : (
+          <>
+            {level && s.lab !== level.lab && (
+              <p className="notice">
+                Remove the active project to start this level's load balancing
+                lab.
+              </p>
+            )}
+            <section className="lab">
+              <div className="panel-title">
+                <h2>
+                  <Container />
+                  {active?.name}
+                </h2>
+                <span
+                  className={
+                    "badge " +
+                    (state === "READY"
+                      ? "good"
+                      : s.state === "ERROR"
+                        ? "bad"
+                        : "pending")
+                  }
+                  role="status"
+                >
+                  {state}
+                </span>
+                <button
+                  disabled={unavailable}
+                  className="push icon"
+                  title="Refresh status"
+                  onClick={() => action("status")}
+                >
+                  <RefreshCw />
+                </button>
+              </div>
+              <div className="lab-details">
+                <p>{active?.description}</p>
+                <small>
+                  Project <code>cf-{s.id}</code>
+                </small>
+                {s.error && (
+                  <p role="alert">
+                    {s.error} Refresh status after fixing the problem, or remove
+                    this project.
+                  </p>
+                )}
+                {ready && s.checkedAt > 0 && (
+                  <small>
+                    Container state and local port checked at{" "}
+                    {new Date(s.checkedAt).toLocaleTimeString()}. Send a request
+                    to verify HTTP.
+                  </small>
+                )}
+                {s.state === "INTERRUPTED" && (
+                  <p className="notice">
+                    Refresh status to reconnect or remove the interrupted
+                    project.
+                  </p>
+                )}
+                {(working || busy) && (
+                  <div className="status" role="status">
+                    <LoaderCircle className="spin" />
+                    {activity[s.operation || pending] ?? "Updating session"}…
+                  </div>
+                )}
+                {ready && !problem && (
+                  <div className="containers">
+                    {s.containers
+                      .split("\n")
+                      .filter(Boolean)
+                      .map((line) => (
+                        <span key={line} className="status">
+                          <i
+                            className={
+                              "dot " +
+                              (line.endsWith(" running")
+                                ? "success"
+                                : "warning")
+                            }
+                          />
+                          {line}
+                        </span>
+                      ))}
+                  </div>
+                )}
+              </div>
+              <fieldset disabled={unavailable}>
+                {ready && (
+                  <div className="row wrap">
+                    <select
+                      aria-label="Request count"
+                      value={count}
+                      onChange={(e) => amount(+e.target.value)}
+                    >
+                      {[1, 2, 4, 6, 10].map((n) => (
+                        <option key={n} value={n}>
+                          {n} GET
+                        </option>
+                      ))}
+                    </select>
+                    <button className="primary" onClick={() => action("send")}>
+                      <Send />
+                      Send requests
+                    </button>
+                    {s.lab === "balance" && (
                       <button
-                        disabled={!s.recovered}
-                        onClick={() => action("validate")}
+                        onClick={() => action(s.stopped ? "start-b" : "stop-b")}
                       >
-                        Validate recovery
+                        {s.stopped ? (
+                          <>
+                            <Play />
+                            Restart B
+                          </>
+                        ) : (
+                          <>
+                            <Square />
+                            Stop B
+                          </>
+                        )}
                       </button>
                     )}
-                  </>
+                  </div>
                 )}
-              </>
-            )}
-          </fieldset>
-          {s.samples.length > 0 && (
-            <>
-              <div className="bar">
-                <h2>Latest batch</h2>
-                <span className="badge">Measured</span>
-              </div>
-              <table>
-                <thead>
-                  <tr>
-                    <th>HTTP status</th>
-                    <th>Response</th>
-                    <th>Latency</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {s.samples.map((r, i) => (
-                    <tr key={i}>
-                      <td>{r.status || "Network error"}</td>
-                      <td>{r.body}</td>
-                      <td>{r.ms.toFixed(2)} ms</td>
-                    </tr>
+                <div className="row wrap">
+                  <button onClick={() => action("reset")}>
+                    <RotateCcw />
+                    Reset lab
+                  </button>
+                  <button className="cleanup" onClick={() => action("remove")}>
+                    <Trash2 />
+                    Stop &amp; remove
+                  </button>
+                </div>
+              </fieldset>
+            </section>
+            <div className="lab-output">
+              <section className="samples">
+                <div className="panel-title">
+                  <h2>
+                    <Activity />
+                    Latest batch
+                  </h2>
+                  <span className="tag push">Measured</span>
+                </div>
+                {s.samples.length ? (
+                  <Samples samples={s.samples} />
+                ) : (
+                  <div className="empty">
+                    {working
+                      ? "Waiting for the current operation to finish…"
+                      : ready
+                        ? "Send requests to inspect real HTTP responses."
+                        : "Check session status before sending a batch."}
+                  </div>
+                )}
+              </section>
+              {s.lab === "balance" && (
+                <section className="checklist">
+                  <div className="panel-title">
+                    <h2>Recovery checklist</h2>
+                  </div>
+                  {(
+                    [
+                      [s.sawA && s.sawB, "Observe A and B"],
+                      [s.failedOver, "Serve via A with B stopped"],
+                      [s.recovered, "Observe B after restart"],
+                    ] as const
+                  ).map(([done, text]) => (
+                    <div
+                      className={"status " + (done ? "success" : "")}
+                      key={text}
+                    >
+                      {done ? <CircleCheck /> : <Circle />}
+                      {text} ({done ? "done" : "pending"})
+                    </div>
                   ))}
-                </tbody>
-              </table>
-            </>
-          )}
-        </section>
-      )}
-    </>
+                  <small>
+                    Allow two seconds for Nginx to retry B after restarting it.
+                  </small>
+                  {level && (
+                    <button
+                      className="primary"
+                      disabled={
+                        !s.recovered ||
+                        unavailable ||
+                        s.state !== "READY" ||
+                        completed
+                      }
+                      onClick={() => action("validate")}
+                    >
+                      Validate recovery
+                    </button>
+                  )}
+                </section>
+              )}
+            </div>
+          </>
+        ))}
+      <p className="requirements">
+        Requires local Docker Engine and Compose v2.20+. Start and reset may
+        download the pinned Nginx image. Remove your project when finished.
+      </p>
+    </div>
+  );
+}
+function Samples({ samples }: { samples: Session["samples"] }) {
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>HTTP status</th>
+          <th>Response</th>
+          <th>Latency</th>
+        </tr>
+      </thead>
+      <tbody>
+        {samples.map((r, i) => (
+          <tr key={i}>
+            <td className={r.status === 200 ? "success" : "danger"}>
+              {r.status || "Network error"}
+            </td>
+            <td>{r.body}</td>
+            <td>{r.ms.toFixed(2)} ms</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
