@@ -94,6 +94,44 @@ class ReliabilityMissionsTest {
 
   @Test
   @EnabledIfEnvironmentVariable(named = "TEST_NATIVE", matches = "1")
+  void flagsCannotReplaceOrderedCapstoneObservations() throws Exception {
+    var s = new Labs.Session();
+    s.id = "test";
+    s.lab = "balance";
+    s.state = "READY";
+    s.sawA = s.sawB = s.failedOver = s.recovered = true;
+    var a = new Docker.Sample(200, "backend-a", 1);
+    var b = new Docker.Sample(200, "backend-b", 1);
+    s.evidence.observe(false, java.util.List.of(a, b));
+    s.evidence.stopped(10);
+    s.evidence.restarted(20);
+    s.evidence.observe(false, java.util.List.of(a, b));
+    var labs = new Labs(new Docker(new Processes()), store, json) {
+      @Override
+      Session get(String id) {
+        return s;
+      }
+    };
+    var capstone = new Campaign(store, json, labs);
+    store.write(
+      "progress",
+      json.createObjectNode().put("incident-recovery", true)
+    );
+    var body = save(solve(capstone.campaign().at("/levels/11"))).put(
+      "session",
+      s.id
+    );
+    assertEquals(
+      422,
+      assertThrows(Failure.class, () ->
+        capstone.validate("incident-finale", body)
+      ).status
+    );
+    assertFalse(capstone.progress().has("incident-finale"));
+  }
+
+  @Test
+  @EnabledIfEnvironmentVariable(named = "TEST_NATIVE", matches = "1")
   void verifyEveryChallenge() throws Exception {
     var levels = course.campaign().get("levels");
     assertEquals(

@@ -202,6 +202,10 @@ test("practical checkpoint and cleanup", async ({ page }) => {
     await button("Validate recovery").click();
     await expect(page.locator(".passed")).toContainText("Mission complete");
     await navigate(page, "CloudLab");
+    const phases = page.locator(".phase-results summary");
+    await expect(phases.nth(0)).toContainText(/Baseline · A [1-9].*B [1-9]/);
+    await expect(phases.nth(1)).toContainText(/Degraded · A [1-9]/);
+    await expect(phases.nth(2)).toContainText(/Recovery · A .*B [1-9]/);
     await shot(page, "lab-recovery");
     await challenge(page, 11);
     await page.getByLabel("Periodic probes").check();

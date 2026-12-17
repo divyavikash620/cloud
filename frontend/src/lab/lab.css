@@ -161,3 +161,25 @@ pre {
     gap: 6px;
   }
 }
+
+.phase-results.stack {
+  gap: 6px;
+}
+.phase-results details {
+  padding: 7px 10px;
+  background: var(--canvas);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.phase-results summary {
+  font-weight: 600;
+  font-size: 13px;
+}
+.phase-results p {
+  font-size: 12px;
+  margin: 6px 0;
+}
+.phase-results .responses {
+  overflow: auto;
+  max-height: 250px;
+}

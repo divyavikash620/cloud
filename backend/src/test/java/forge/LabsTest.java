@@ -11,6 +11,45 @@ import org.junit.jupiter.api.io.TempDir;
 class LabsTest {
 
   @Test
+  void orderedEvidence() {
+    var e = new LabEvidence();
+    var a = new Docker.Sample(200, "backend-a", 1);
+    var b = new Docker.Sample(200, "backend-b", 2);
+    e.observe(false, java.util.List.of(a, b));
+    e.observe(true, java.util.List.of(a));
+    e.observe(false, java.util.List.of(b));
+    assertFalse(e.complete());
+    e.stopped(1);
+    e.restarted(2);
+    e.observe(false, java.util.List.of(b));
+    assertFalse(e.complete());
+    assertTrue(e.repeat);
+    e = new LabEvidence();
+    e.observe(false, java.util.List.of(a, b));
+    e.stopped(1);
+    for (int i = 0; i < 40; i++) e.observe(
+      true,
+      java.util.List.of(
+        new Docker.Sample(0, "timeout", 1000),
+        new Docker.Sample(502, "backend-a", 5),
+        new Docker.Sample(200, "unknown", 3)
+      )
+    );
+    assertFalse(e.failedOver());
+    assertEquals(40, e.degraded.transportErrors);
+    assertEquals(40, e.degraded.httpErrors);
+    assertEquals(40, e.degraded.other);
+    assertEquals(3, e.degraded.latest.size());
+    e.observe(true, java.util.List.of(a));
+    assertFalse(e.complete());
+    e.restarted(2);
+    e.observe(false, java.util.List.of(a));
+    assertFalse(e.complete());
+    e.observe(false, java.util.List.of(b));
+    assertTrue(e.complete());
+  }
+
+  @Test
   void allowlist() {
     var s = new Labs.Session();
     s.lab = "first";
@@ -184,21 +223,43 @@ class LabsTest {
         }
         if (template.equals("balance")) {
           assertTrue(s.sawB);
+          assertTrue(s.evidence.baselineReady());
+          assertEquals(4, s.evidence.baseline.latest.size());
+          assertFalse(s.evidence.complete());
           labs.action(id, new Labs.Action("stop-b", 0));
           assertEquals("DEGRADED", await(labs, id).state);
           Thread.sleep(1100);
           labs.action(id, new Labs.Action("send", 4));
           s = await(labs, id);
           assertTrue(s.failedOver, s.error);
+          assertTrue(s.evidence.stopAt > 0);
+          assertEquals(0, s.evidence.restartAt);
+          assertTrue(s.evidence.degraded.a > 0);
           labs.action(id, new Labs.Action("start-b", 0));
           assertEquals("READY", await(labs, id).state);
           Thread.sleep(2500);
           labs.action(id, new Labs.Action("send", 6));
           s = await(labs, id);
           assertTrue(s.recovered, s.error + " " + s.samples);
+          assertTrue(s.evidence.complete());
+          assertTrue(s.evidence.recovery.b > 0);
+          assertTrue(s.evidence.restartAt > 0);
+          docker.compose(s, "stop", "-t", "1", "b");
+          var external = labs.get(id);
+          assertEquals("ERROR", external.state);
+          assertFalse(external.evidence.complete());
+          labs.action(id, new Labs.Action("status", 0));
+          var checked = await(labs, id);
+          assertEquals("DEGRADED", checked.state);
+          assertFalse(checked.evidence.failedOver());
         }
         labs.action(id, new Labs.Action("reset", 0));
-        assertEquals("READY", await(labs, id).state);
+        var reset = await(labs, id);
+        assertEquals("READY", reset.state);
+        assertFalse(
+          reset.sawA || reset.sawB || reset.failedOver || reset.recovered
+        );
+        assertTrue(reset.evidence.baseline.latest.isEmpty());
       } finally {
         await(labs, id);
         labs.delete(id);

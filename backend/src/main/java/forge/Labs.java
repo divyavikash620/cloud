@@ -22,6 +22,21 @@ class Labs {
       operation = "";
     public boolean sawA, sawB, failedOver, recovered, stopped;
     public long checkedAt;
+    public LabEvidence evidence = new LabEvidence();
+
+    void clearEvidence() {
+      evidence = new LabEvidence();
+      samples.clear();
+      syncEvidence();
+    }
+
+    void syncEvidence() {
+      sawA = evidence.baseline.a > 0;
+      sawB = evidence.baseline.b > 0;
+      failedOver = evidence.failedOver();
+      recovered = evidence.complete();
+    }
+
     public List<Docker.Sample> samples = new ArrayList<>();
 
     boolean live() {
@@ -29,6 +44,7 @@ class Labs {
     }
 
     void fail(String message) {
+      clearEvidence();
       state = "ERROR";
       error = message;
       containers = "";
@@ -217,8 +233,10 @@ class Labs {
     if (
       action.equals("reset") || action.equals("send")
     ) snapshot.samples.clear();
-    if (action.equals("reset")) snapshot.sawA = snapshot.sawB =
-      snapshot.failedOver = snapshot.recovered = snapshot.stopped = false;
+    if (action.equals("reset")) {
+      snapshot.clearEvidence();
+      snapshot.stopped = false;
+    }
     var worker = copy(snapshot);
     // Keep only the recovery identity. Write it before any Docker side effects.
     store.write(
@@ -271,7 +289,7 @@ class Labs {
       switch (action) {
         case "remove" -> {
           s.state = "REMOVED";
-          s.samples.clear();
+          s.clearEvidence();
         }
         case "start", "reset" -> {
           docker.compose(s, "up", "-d", "--wait", "--wait-timeout", "20");
@@ -281,7 +299,11 @@ class Labs {
             "Backend B failed to start. Reset or remove the project."
           );
         }
-        case "status" -> inspect(s);
+        case "status" -> {
+          boolean before = s.stopped;
+          inspect(s);
+          if (before != s.stopped) s.clearEvidence();
+        }
         case "send", "stop-b", "start-b" -> {
           boolean wasStopped = s.stopped;
           String address = inspect(s);
@@ -298,7 +320,9 @@ class Labs {
               409,
               "Backend state changed during the batch. Refresh status and retry."
             );
-            recordEvidence(s);
+            if (s.evidence.repeat && !s.stopped) s.evidence = new LabEvidence();
+            s.evidence.observe(s.stopped, s.samples);
+            s.syncEvidence();
           } else {
             boolean stop = action.equals("stop-b");
             if (stop) docker.compose(s, "stop", "-t", "2", "b");
@@ -308,6 +332,12 @@ class Labs {
               502,
               "Backend B did not reach the requested state. Refresh status."
             );
+            if (stop) {
+              if (s.evidence.restartAt > 0) s.clearEvidence();
+              s.evidence.stopped(s.checkedAt);
+            } else s.evidence.restarted(s.checkedAt);
+            s.samples.clear();
+            s.syncEvidence();
           }
         }
         default -> throw new Failure(400, "Invalid operation");
@@ -334,22 +364,6 @@ class Labs {
     } finally {
       current = s;
       busy = false;
-    }
-  }
-
-  private static void recordEvidence(Session s) {
-    for (var r : s.samples) {
-      if (r.status() != 200) continue;
-      if (s.stopped) {
-        if (s.sawA && s.sawB && r.body().equals("backend-a")) s.failedOver =
-          true;
-      } else {
-        if (r.body().equals("backend-a")) s.sawA = true;
-        if (r.body().equals("backend-b")) {
-          s.sawB = true;
-          if (s.failedOver) s.recovered = true;
-        }
-      }
     }
   }
 }

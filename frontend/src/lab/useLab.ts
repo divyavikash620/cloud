@@ -1,7 +1,23 @@
 import { useEffect, useState } from "react";
 import { api, message } from "../model";
 import type { Environment } from "../app/environment";
+type Phase = {
+  a: number;
+  b: number;
+  transportErrors: number;
+  httpErrors: number;
+  other: number;
+  latest: Session["samples"];
+};
 export type Session = {
+  evidence: {
+    baseline: Phase;
+    degraded: Phase;
+    recovery: Phase;
+    stopAt: number;
+    restartAt: number;
+    repeat: boolean;
+  };
   id: string;
   lab: string;
   state: string;

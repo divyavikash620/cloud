@@ -52,3 +52,17 @@ Do not use global prune. If state was corrupt, move only the corresponding damag
 ## Adding a reviewed template
 
 Review the digest, non-root user, resource limits, capabilities, immutable filesystem and published loopback ports. No host mounts, Docker socket, privilege or user interpolation. Validate with docker compose config. Add an ID to Labs.TEMPLATES, define expected services and the endpoint in the worker, restrict permitted transitions, add the matching frontend description and implement opt-in lifecycle, negative and cleanup tests. Never accept a template path from a client.
+
+## Incident investigation
+
+Choose Load balancing and start it explicitly. When READY, send six requests. Expand each phase in the recovery checklist to inspect the latest measured batch and cumulative response counts.
+
+1. **Baseline** requires HTTP 200 with both backend-a and backend-b, across one or more batches.
+2. **Degraded** starts after the worker verifies the stop of B. Send again. Obtain HTTP 200 from A while B remains stopped. The state is inspected on both sides of the batch.
+3. **Recovery** starts after the worker verifies B's restart. Allow the passive failure window to expire. Send until B responds with 200.
+
+The lab uses passive Nginx upstream handling. A successful 200 via A may hide an upstream error. We do not instrument the number of attempts. There are no periodic active probes like those in the simulator. The simulator makes no retries. Keep the clocks and outcomes separate.
+
+Each phase retains aggregate counts plus its latest batch of at most ten samples in Java memory. Status 0 means transport failure. Non-200 statuses and unrecognized HTTP 200 bodies are counted separately. Only verified successful operations advance the investigation. An early restart requires a new baseline. A detected external change or failed inspection invalidates the sequence. A restart of Java restores only identity. Reinspect the containers and repeat the exercise. Browser reload alone retrieves the in-memory evidence again.
+
+Into Reality and The Production Incident can share the same complete live session. For the latter, also submit a qualifying saved simulation. Validate before removal. Stop & remove verifies that the exact project's containers and network are gone.

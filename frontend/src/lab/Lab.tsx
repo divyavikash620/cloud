@@ -33,7 +33,7 @@ const templates = [
     label: "Gateway + two backends",
     description:
       "Route HTTP requests through Nginx. Stop backend B, observe A serving traffic, then bring B back online.",
-    mission: "Into Reality",
+    mission: "Into Reality and The Production Incident",
   },
 ];
 const operations: Record<string, string> = {
@@ -138,6 +138,55 @@ function Responses({ samples }: { samples: Session["samples"] }) {
           </p>
           <pre>{sample.body || "(empty)"}</pre>
         </Dialog>
+      )}
+    </div>
+  );
+}
+function Evidence({ s }: { s: Session }) {
+  const e = s.evidence;
+  const phases = [
+    ["Baseline", e.baseline, 0],
+    ["Degraded", e.degraded, e.stopAt],
+    ["Recovery", e.recovery, e.restartAt],
+  ] as const;
+  return (
+    <div className="phase-results stack">
+      {phases.map(([name, data, at]) => (
+        <details key={name}>
+          <summary>
+            {name} · A {data.a} · B {data.b}
+          </summary>
+          {at > 0 && (
+            <p>
+              Verified B {name === "Degraded" ? "stop" : "restart"} at{" "}
+              {new Date(at).toLocaleTimeString()}.
+            </p>
+          )}
+          <small>
+            Transport errors {data.transportErrors} · Non-200 statuses{" "}
+            {data.httpErrors} · Other bodies {data.other}
+          </small>
+          {data.latest.length > 0 ? (
+            <>
+              <p>Most recent measured batch</p>
+              <Responses samples={data.latest} />
+            </>
+          ) : (
+            <p>No measured responses yet.</p>
+          )}
+        </details>
+      ))}
+      {e.repeat && (
+        <p className="notice">
+          Restart came before the required evidence. Send a fresh baseline
+          batch, then repeat the stop and restart sequence.
+        </p>
+      )}
+      {s.stopped && !(s.sawA && s.sawB) && (
+        <p className="notice">
+          Missing baseline. Restart B and observe both backends before stopping
+          B again.
+        </p>
       )}
     </div>
   );
@@ -300,8 +349,9 @@ export function Lab({
               )}
               {state === "INTERRUPTED" && (
                 <div className="notice">
-                  Java restarted. Refresh status to reconnect or remove the
-                  interrupted project.
+                  Java restarted. Unfinished evidence was discarded. Refresh
+                  status and repeat the measurements, or remove the interrupted
+                  project.
                 </div>
               )}
             </>
@@ -447,10 +497,19 @@ export function Lab({
                   {text} ({done ? "done" : "pending"})
                 </div>
               ))}
+              {s?.evidence && <Evidence s={s} />}
               <small>
-                Nginx may retry a failed connection. Wait at least two seconds
-                after restarting B and send another batch.
+                Nginx uses passive failure handling. A 200 from A can hide a
+                failed attempt on B. Retry counts are unknown. Wait at least two
+                seconds after restarting B, then send a batch. Playground uses
+                idealized periodic probes.
               </small>
+              {s?.recovered && (
+                <small className="success">
+                  Keep this session open to validate Into Reality or The
+                  Production Incident. Remove the project when finished.
+                </small>
+              )}
             </>
           ) : (
             <>

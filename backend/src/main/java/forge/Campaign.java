@@ -194,10 +194,8 @@ class Campaign {
         var session = labs.get(input.path("session").asText());
         if (
           !"READY".equals(session.state) ||
-          !session.recovered ||
-          !session.failedOver ||
-          !session.sawA ||
-          !session.sawB ||
+          !session.id.equals(input.path("session").asText()) ||
+          !session.evidence.complete() ||
           !session.lab.equals(level.path("lab").asText())
         ) throw new Failure(
           422,
