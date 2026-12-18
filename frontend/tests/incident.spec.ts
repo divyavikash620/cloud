@@ -118,6 +118,16 @@ test("seek through all four physical and routing states using the keyboard", asy
         .toBeLessThanOrEqual(width);
       if (width >= 1280)
         await expect(page.getByTitle("Step forward")).toBeInViewport();
+      const strip = page.locator(".changes");
+      await expect
+        .poll(() =>
+          strip.evaluate(
+            (el) =>
+              el.scrollWidth <= el.clientWidth &&
+              el.scrollHeight <= el.clientHeight,
+          ),
+        )
+        .toBe(true);
       await shot(page, "incident-" + width + "-" + theme.toLowerCase());
     }
   }
@@ -247,4 +257,43 @@ test("a failed second submission leaves the first run identifiable", async ({
   await expect(page.getByRole("alert")).toContainText("saved in Experiments");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("Recorded run")).toBeVisible();
+});
+
+test("compare both schemas and restore their distinct controls and metrics", async ({
+  page,
+  request,
+}) => {
+  const { token } = await (await request.get("/api/v1/health")).json();
+  const presets = await (await request.get("/api/v1/scenarios")).json();
+  async function save(data: unknown) {
+    const r = await request.post("/api/v1/simulations", {
+      headers: { "X-Forge-Token": token },
+      data,
+    });
+    expect(r.ok()).toBeTruthy();
+    return (await r.json()).id as string;
+  }
+  const classic = await save(presets.unequal);
+  await save(presets.crash);
+  for (const [index, version] of [
+    [1, 1],
+    [0, 2],
+  ]) {
+    await page.goto("/#/experiments");
+    await page.getByLabel("Compare with").selectOption(classic);
+    const comparison = page.locator(".comparison");
+    await expect(comparison).toContainText(
+      "scenario version and observation model",
+    );
+    await expect(
+      comparison.getByRole("row", { name: /^Failed/ }).getByRole("cell"),
+    ).toHaveText(["5", "—"]);
+    await comparison.locator(".record").nth(index).press("Enter");
+    await expect(page.getByLabel("Periodic probes")).toHaveCount(
+      version === 1 ? 0 : 1,
+    );
+    await expect(page.locator(".figures")).toContainText(
+      version === 1 ? "21 / 24" : "3 / 9",
+    );
+  }
 });

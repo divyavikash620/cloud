@@ -587,9 +587,6 @@ td {
   .figures {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .editor fieldset {
-    max-width: 480px;
-  }
   .working .mission-head {
     display: flex;
   }
@@ -913,6 +910,38 @@ td {
     font-size: clamp(16px, 1.4vw, 22px);
   }
 }
+@media (min-width: 1050px) and (max-width: 1340px) {
+  .changes {
+    gap: 3px;
+  }
+  .changes button {
+    padding-inline: 2px;
+  }
+}
+@media (max-width: 1269px) {
+  .markers {
+    flex-wrap: wrap;
+  }
+  .markers select {
+    max-width: 100%;
+  }
+  .changes {
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    max-height: 65px;
+  }
+  .changes button {
+    min-height: 30px;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 1049px) {
+  .instruments:has(.markers) {
+    grid-template-rows: 500px auto auto;
+  }
+}
 @media (max-width: 760px) {
   .bench-bar .push {
     flex-wrap: wrap;
@@ -926,16 +955,12 @@ td {
   .dock .tabs button {
     padding: 4px 6px;
   }
-  .markers {
-    flex-wrap: wrap;
-  }
-  .markers select {
-    max-width: 100%;
-  }
   .changes {
-    flex: 1 0 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
   }
-  .instruments:has(.incident-worker) {
-    grid-template-rows: 550px auto auto;
+  .instruments:has(.markers) {
+    grid-template-rows: 590px auto auto;
   }
 }

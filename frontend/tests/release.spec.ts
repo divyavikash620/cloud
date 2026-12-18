@@ -23,7 +23,11 @@ test("served release matches checkout and opens a native incident recording", as
   ).toBeVisible();
   await shot(page, "release");
   await navigate(page, "Home");
-  const preview = page.waitForResponse("**/api/v1/preview");
+  const preview = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/api/v1/preview") &&
+      r.request().postDataJSON()?.version === 2,
+  );
   await page.getByText("Explore failure scenarios").click();
   const { scenario, result } = await (await preview).json();
   expect(scenario.version).toBe(2);
