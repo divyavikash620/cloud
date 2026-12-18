@@ -1,14 +1,10 @@
 # Product experience
 
-## Plan and screen responsibilities
+## Screen responsibilities
 
-1. Preserve the v0.2 engine, API, file store, CSRF protection and Compose runner. Check the baseline on disposable data. Build one responsive shell with hash navigation, persistent appearance and separate environment observations.
-2. Make Home a choice between guided learning, the sandbox and real operations. Use original, conceptual infrastructure illustrations. Academy shows one connected chapter, prerequisites, progress and the selected mission.
-3. Teach each mission through Learn, Predict, Experiment, Challenge and Debrief. Predictions are private practice. Only the existing validation endpoint can award progress.
-4. Give Playground a bounded desktop workspace. Show the current event and individual server queues above the timeline. Keep final metrics, individual requests and trace inspection in the analysis dock.
-5. In CloudLab, distinguish planned topology, observed container state and measured HTTP samples. Keep an interrupted project accessible across navigation.
-6. Give Experiments a saved-run browser, input details and comparisons. Use Settings for local preferences, diagnostic refresh and progress recovery.
-7. Exercise the complete application through Spring Boot, review screenshots in both themes at realistic widths and document limits.
+Home introduces Cloud Fundamentals and Infrastructure Reliability. The illustration is conceptual. Explore failure scenarios opens a native preview without writing history. Academy separates the two chapter counts and shows prerequisites before an attempt. Checkpoint Alpha opens both Into Reality and Chapter II.
+
+Learn, Predict, Experiment, Challenge and Debrief form one attempt. Predictions stay private. The experiment and challenge use the same field permissions. Only the API awards progress. A capstone debrief requires both the saved simulation and ordered CloudLab recovery evidence.
 
 ## Interaction decisions
 
@@ -20,7 +16,7 @@
 | `#/playground` | Independent editable draft and selected recording. The inspector reads recorded IDs. Draft controls are separate. |
 | `#/cloudlab` | Two allowlisted templates. The recovery exercise uses the load-balancing project. |
 | `#/experiments` | Up to 20 managed local runs. Compare two saved runs or reopen one in Playground. |
-| `#/settings` | Local appearance, motion, speed and desktop sidebar, diagnostics and confirmed progress reset |
+| `#/settings` | Local appearance, motion, speed and desktop sidebar, build revision, runtime diagnostics and confirmed progress reset |
 
 The compact rail becomes a modal drawer on phones. Smaller windows stack configuration and analysis below the network. Browser history navigates screens. Returning to a screen restores in-memory work and pauses playback. Reloading the application loses unsaved drafts. The last completed challenge persists independently of the browser.
 
@@ -37,3 +33,13 @@ The reference informed the two-column welcome composition, connected learning pa
 The welcome scene and lesson diagrams explain concepts. The simulated topology replays discrete transitions. Token movement illustrates an already recorded event. Its duration has no connection to packet travel or simulated service time. Waiting slots belong to a worker and exclude its active request. The bottom dock labels full-run results separately from the current trace prefix.
 
 CloudLab distinguishes a planned diagram from the latest verified observation. A TCP check cannot guarantee HTTP success. Only the measured console shows actual response bodies and elapsed time. Differences between runs with different arrival schedules or server parameters cannot be attributed solely to a routing algorithm.
+
+
+## Incident inspection
+
+- The configuration panel holds the editable schedule and probe settings. Disabled probes retain their values. Removing a worker named in the schedule surfaces an error. Recording labels, queue contents and metrics continue to describe the saved inputs until a new execution succeeds.
+- Each worker shows both physical condition and routing eligibility. The incident strip offers change buttons and a jump list including probes. Select a marker to apply the prefix ending at that event. Step backward to inspect the preceding state, even within a crash group. The trace can filter probes separately.
+- The Incidents tab distinguishes detection delay from recovery recognition delay. Short flaps can escape detection. Follow a failed request to its cause. Unassigned failures have no worker. Capacity rejection has its own total.
+- Comparisons identify changes to policy, probes, timing, workload, schedule and worker configuration. Missing measures use a dash. Both recordings can reopen independently. Measured HTTP samples stay in CloudLab.
+- The lab checklist retains expandable baseline, degraded and recovery evidence. A new inspection can invalidate earlier phase evidence. Recheck an interrupted project before taking action. Validate before removing a project.
+- Use Tab and Shift+Tab to move between controls, arrows in tab lists and on the event slider, Enter or Space on buttons, and Escape to dismiss dialogs. Read the selected event at rest. The playback clock does not announce every step through a live region.
